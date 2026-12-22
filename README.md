@@ -1,20 +1,33 @@
-# AegisQuant — Public Multi-User Deployment
+# AegisQuant — Public Multi-User Build (Vercel + Supabase)
 
-This is the public-facing version of AegisQuant. All private brokerage data and client-side API keys have been removed:
-- **Zero API-key setup for visitors**: `server.py` holds `FINNHUB_API_KEY` (and optional `GEMINI_API_KEY`) securely in server environment variables.
-- **Built-in TTL Caching & Rate Limiting**: Shared server-side caching (`45s` quotes, `15m` news, `6h` analyst consensus, `7d` company profiles, `1h` FX) keeps traffic within Finnhub free-tier limits across multiple concurrent users, paired with per-IP rate limiting.
-- **Private Per-Visitor Portfolios**: Each visitor's Stocks, Funds, and Transactions live privately in their own browser's `localStorage` (with CSV import/export).
+This is the public-facing build of AegisQuant with all private brokerage data and client-side API keys removed.
+
+## Architecture
+- **Frontend (`public/index.html`)**: Served statically via Vercel CDN. Visitor portfolios and transactions stay private in each user's browser `localStorage` (`aq_pub_*`).
+- **Vercel Serverless Functions (`api/*.py`)**:
+  - `api/health.py` (mapped to `/health` and `/api/health`)
+  - `api/stock.py` (`/api/stock?symbol=AAPL`)
+  - `api/fx.py` (`/api/fx`)
+  - `api/news.py` (`/api/news`)
+  - `api/analyst.py` (`/api/analyst`)
+- **Supabase Cache (`market_cache` table)**: Shared cross-instance TTL cache via PostgREST (`45s` quotes, `15m` news, `6h` analyst consensus, `7d` company profiles, `1h` FX) so concurrent users share Finnhub calls.
+
+## Deploy to Vercel
+1. Ensure your Supabase `market_cache` table exists (Step 2).
+2. Push this `FinMan-public/` folder to GitHub (`.gitignore` excludes `.env`, `.vercel`, and `*.csv`).
+3. Import the repo in Vercel (**Framework Preset**: `Other`, **Output Directory**: `public`).
+4. Set these **Environment Variables** in Vercel:
+   - `FINNHUB_API_KEY` (use a newly rotated key)
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `DEFAULT_USD_SEK` = `10.85`
+   - `GEMINI_API_KEY` *(optional, for server-side AI analyst chat)*
+5. Click **Deploy** and verify `/health` and `/api/stock?symbol=AAPL`.
 
 ## Run Locally
 ```bash
 cp .env.example .env
-# Edit .env and add your FINNHUB_API_KEY (recommend rotating your old local key first)
+# Fill FINNHUB_API_KEY (and optionally SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY) in .env
 python3 server.py
 ```
 Then open `http://localhost:8080`.
-
-## Deploy to Render / Railway / Fly.io
-1. Push this `FinMan-public/` folder to a Git repository (`.gitignore` excludes `.env` and `*.csv`).
-2. Create a Web Service (Render reads `render.yaml` / `Procfile`, Fly.io or Docker uses `Dockerfile`).
-3. Set environment variable `FINNHUB_API_KEY` (and optionally `GEMINI_API_KEY`) in your host's dashboard.
-4. Rotate your previous local Finnhub key in the Finnhub dashboard since it was stored in your local-only `FinMan/index.html`.

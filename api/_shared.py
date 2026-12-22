@@ -1,0 +1,326 @@
+"""
+Shared utilities for Vercel Python Serverless Functions & local server.py.
+- Zero external dependencies (Python 3.9+ stdlib only)
+- Uses Supabase PostgREST (`market_cache` table) as shared cross-instance TTL cache
+- Falls back cleanly to in-memory cache if Supabase env vars are absent
+"""
+
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import re
+import threading
+import time
+from typing import Optional
+import urllib.error
+import urllib.parse
+import urllib.request
+
+TICKER_RE = re.compile(r"^[A-Z0-9.\-]{1,12}$")
+
+TTL_QUOTE = 45          # 45s live quote cache
+TTL_NEWS = 900          # 15m company & market news cache
+TTL_REC = 21600         # 6h analyst consensus cache
+TTL_PROFILE = 604800    # 7d company profile & logo cache
+TTL_FX = 3600           # 1h USD/SEK exchange rate cache
+
+_MEM_LOCK = threading.Lock()
+_MEM_CACHE: dict[str, tuple[float, object]] = {}
+
+
+def env_str(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+def env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)).strip())
+    except ValueError:
+        return default
+
+
+def finnhub_key() -> str:
+    return env_str("FINNHUB_API_KEY")
+
+
+def gemini_key() -> str:
+    return env_str("GEMINI_API_KEY")
+
+
+def supabase_url() -> str:
+    return env_str("SUPABASE_URL").rstrip("/")
+
+
+def supabase_service_key() -> str:
+    return env_str("SUPABASE_SERVICE_ROLE_KEY")
+
+
+def default_usd_sek() -> float:
+    return env_float("DEFAULT_USD_SEK", 10.85)
+
+
+def allowed_origin() -> str:
+    return env_str("ALLOWED_ORIGIN")
+
+
+def fetch_json(
+    url: str,
+    method: str = "GET",
+    body: Optional[bytes] = None,
+    headers: Optional[dict] = None,
+    timeout: int = 10,
+):
+    merged_headers = {"User-Agent": "AegisQuant/1.0"}
+    if headers:
+        merged_headers.update(headers)
+    req = urllib.request.Request(url, data=body, method=method, headers=merged_headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else None
+
+
+def _mem_get(key: str):
+    now = time.monotonic()
+    with _MEM_LOCK:
+        item = _MEM_CACHE.get(key)
+        if not item:
+            return None
+        expires_at, val = item
+        if now >= expires_at:
+            del _MEM_CACHE[key]
+            return None
+        return val
+
+
+def _mem_set(key: str, val: object, ttl_seconds: int) -> None:
+    with _MEM_LOCK:
+        _MEM_CACHE[key] = (time.monotonic() + ttl_seconds, val)
+
+
+def _supabase_headers() -> dict[str, str]:
+    key = supabase_service_key()
+    return {
+        "apikey": key,
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+    }
+
+
+def cache_get(key: str):
+    """Check warm memory first, then Supabase market_cache."""
+    mem = _mem_get(key)
+    if mem is not None:
+        return mem
+
+    sb_url = supabase_url()
+    sb_key = supabase_service_key()
+    if not sb_url or not sb_key:
+        return None
+
+    try:
+        qs = urllib.parse.urlencode({"cache_key": f"eq.{key}", "select": "payload,expires_at", "limit": "1"})
+        rows = fetch_json(f"{sb_url}/rest/v1/market_cache?{qs}", headers=_supabase_headers(), timeout=4)
+        if isinstance(rows, list) and rows:
+            row = rows[0]
+            exp_str = str(row.get("expires_at", "")).replace("Z", "+00:00")
+            exp_dt = datetime.fromisoformat(exp_str)
+            now_dt = datetime.now(timezone.utc)
+            if exp_dt > now_dt:
+                rem = max(1, int((exp_dt - now_dt).total_seconds()))
+                payload = row.get("payload")
+                _mem_set(key, payload, min(rem, 60))
+                return payload
+    except Exception:
+        pass
+    return None
+
+
+def cache_set(key: str, payload: object, ttl_seconds: int) -> None:
+    _mem_set(key, payload, ttl_seconds)
+    sb_url = supabase_url()
+    sb_key = supabase_service_key()
+    if not sb_url or not sb_key:
+        return
+
+    try:
+        expires_at = (datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)).isoformat()
+        body = json.dumps({"cache_key": key, "payload": payload, "expires_at": expires_at}).encode("utf-8")
+        headers = {**_supabase_headers(), "Prefer": "resolution=merge-duplicates,return=minimal"}
+        fetch_json(f"{sb_url}/rest/v1/market_cache", method="POST", body=body, headers=headers, timeout=4)
+    except Exception:
+        pass
+
+
+def finnhub_cached(cache_key: str, ttl: int, endpoint: str, params: dict):
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+    token = finnhub_key()
+    if not token:
+        raise RuntimeError("FINNHUB_API_KEY is not configured on the server.")
+    qs = urllib.parse.urlencode({**params, "token": token})
+    data = fetch_json(f"https://finnhub.io/api/v1{endpoint}?{qs}", timeout=8)
+    cache_set(cache_key, data, ttl)
+    return data
+
+
+def get_fx_rate() -> dict:
+    cached = cache_get("fx:USD_SEK")
+    if cached is not None:
+        return cached
+
+    if finnhub_key():
+        try:
+            fx = finnhub_cached("raw_fx:USD", TTL_FX, "/forex/rates", {"base": "USD"})
+            rate = fx.get("quote", {}).get("SEK") if isinstance(fx, dict) else None
+            if isinstance(rate, (int, float)) and rate > 0:
+                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "live"}
+                cache_set("fx:USD_SEK", out, TTL_FX)
+                return out
+        except Exception:
+            pass
+        try:
+            q = finnhub_cached("raw_fx:OANDA_USD_SEK", TTL_FX, "/quote", {"symbol": "OANDA:USD_SEK"})
+            rate = q.get("c") if isinstance(q, dict) else None
+            if isinstance(rate, (int, float)) and rate > 0:
+                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "live"}
+                cache_set("fx:USD_SEK", out, TTL_FX)
+                return out
+        except Exception:
+            pass
+
+    out = {"base": "USD", "quote": "SEK", "rate": round(default_usd_sek(), 4), "source": "fallback"}
+    cache_set("fx:USD_SEK", out, 300)
+    return out
+
+
+def get_general_news() -> list:
+    if not finnhub_key():
+        return []
+    try:
+        items = finnhub_cached("news:general", TTL_NEWS, "/news", {"category": "general"})
+        if isinstance(items, list):
+            return [
+                {
+                    "title": n.get("headline") or "Market Update",
+                    "publisher": n.get("source") or "Finnhub",
+                    "link": n.get("url") or "https://finnhub.io",
+                    "datetime": n.get("datetime") or 0,
+                }
+                for n in items[:5]
+            ]
+    except Exception:
+        pass
+    return []
+
+
+def get_stock_bundle(symbol: str, isin: str = "", query_name: str = "") -> dict:
+    if not finnhub_key():
+        return {"error": "FINNHUB_API_KEY not configured on server", "live": False}
+
+    target_sym = symbol
+    if "-" in symbol and (isin or query_name):
+        lookup_key = f"search:{isin or query_name}"
+        resolved = cache_get(lookup_key)
+        if resolved is None:
+            try:
+                res = finnhub_cached(f"raw_search:{isin or query_name}", TTL_PROFILE, "/search", {"q": isin or query_name})
+                hits = res.get("result", []) if isinstance(res, dict) else []
+                resolved = next((h.get("symbol") for h in hits if h.get("symbol") and " " not in h.get("symbol")), "")
+            except Exception:
+                resolved = ""
+            cache_set(lookup_key, resolved, TTL_PROFILE)
+        target_sym = resolved or ""
+
+    if not target_sym:
+        return {"symbol": symbol, "live": False, "news": get_general_news()}
+
+    now_utc = datetime.now(timezone.utc)
+    to_date = now_utc.strftime("%Y-%m-%d")
+    from_date = (now_utc - timedelta(days=30)).strftime("%Y-%m-%d")
+
+    quote = None
+    rec = None
+    news = []
+    profile = None
+
+    try:
+        quote = finnhub_cached(f"quote:{target_sym}", TTL_QUOTE, "/quote", {"symbol": target_sym})
+    except Exception:
+        pass
+
+    try:
+        rec = finnhub_cached(f"rec:{target_sym}", TTL_REC, "/stock/recommendation", {"symbol": target_sym})
+    except Exception:
+        pass
+
+    try:
+        raw_news = finnhub_cached(
+            f"news:{target_sym}:{to_date}",
+            TTL_NEWS,
+            "/company-news",
+            {"symbol": target_sym, "from": from_date, "to": to_date},
+        )
+        if isinstance(raw_news, list) and raw_news:
+            news = [
+                {
+                    "title": n.get("headline") or "Market Update",
+                    "publisher": n.get("source") or "Finnhub",
+                    "link": n.get("url") or "https://finnhub.io",
+                    "datetime": n.get("datetime") or 0,
+                }
+                for n in raw_news[:5]
+            ]
+    except Exception:
+        pass
+
+    if not news:
+        news = get_general_news()
+
+    try:
+        profile = finnhub_cached(f"profile:{target_sym}", TTL_PROFILE, "/stock/profile2", {"symbol": target_sym})
+    except Exception:
+        pass
+
+    consensus = None
+    if isinstance(rec, list) and rec:
+        latest = rec[0]
+        consensus = {
+            "buy": int(latest.get("strongBuy", 0)) + int(latest.get("buy", 0)),
+            "hold": int(latest.get("hold", 0)),
+            "sell": int(latest.get("sell", 0)) + int(latest.get("strongSell", 0)),
+        }
+
+    live = bool(isinstance(quote, dict) and isinstance(quote.get("c"), (int, float)) and quote["c"] > 0)
+    return {
+        "symbol": symbol,
+        "resolvedSymbol": target_sym,
+        "live": live,
+        "quote": quote if live else None,
+        "consensus": consensus,
+        "news": news,
+        "profile": {
+            "name": profile.get("name"),
+            "exchange": profile.get("exchange"),
+            "logo": profile.get("logo"),
+        } if isinstance(profile, dict) and profile.get("name") else None,
+    }
+
+
+def write_json_response(req_handler, status: int, payload: object, cache_seconds: int = 0) -> None:
+    body = json.dumps(payload).encode("utf-8")
+    req_handler.send_response(status)
+    req_handler.send_header("Content-Type", "application/json; charset=utf-8")
+    req_handler.send_header("Content-Length", str(len(body)))
+    req_handler.send_header("X-Content-Type-Options", "nosniff")
+    req_handler.send_header("X-Frame-Options", "DENY")
+    req_handler.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+    if cache_seconds > 0:
+        req_handler.send_header("Cache-Control", f"public, s-maxage={cache_seconds}, stale-while-revalidate={cache_seconds}")
+    origin = allowed_origin()
+    if origin:
+        req_handler.send_header("Access-Control-Allow-Origin", origin)
+        req_handler.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        req_handler.send_header("Access-Control-Allow-Headers", "Content-Type")
+    req_handler.end_headers()
+    req_handler.wfile.write(body)
