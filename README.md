@@ -13,15 +13,16 @@ This is the public-facing build of FinMan with all private brokerage data and cl
 - **Supabase Cache (`market_cache` table)**: Shared cross-instance TTL cache via PostgREST (`45s` quotes, `15m` news, `6h` analyst consensus, `7d` company profiles, `1h` FX) so concurrent users share Finnhub calls.
 
 ## Deploy to Vercel
-1. Ensure your Supabase `market_cache` table exists (Step 2).
+1. Run [supabase_schema.sql](supabase_schema.sql) in your Supabase **SQL Editor** to create `market_cache`, `user_holdings`, and `user_transactions` with Row-Level Security (`auth.uid() = user_id`).
 2. Push this `FinMan-public/` folder to GitHub (`.gitignore` excludes `.env`, `.vercel`, and `*.csv`).
 3. Import the repo in Vercel (**Framework Preset**: `Other`, **Output Directory**: `public`).
 4. Set these **Environment Variables** in Vercel:
    - `FINNHUB_API_KEY` (use a newly rotated key)
    - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `SUPABASE_ANON_KEY` (for browser login & RLS-scoped portfolio queries)
+   - `SUPABASE_SERVICE_ROLE_KEY` (server-only cache key)
    - `GEMINI_API_KEY` *(optional, for server-side AI analyst chat)*
-   *(The `USD → SEK` rate is fetched automatically from `xe.com`, with live JSON FX fallbacks—no fixed `DEFAULT_USD_SEK` env var needed.)*
+   *(The `USD → SEK` rate is fetched automatically from `xe.com`, with live JSON FX fallbacks.)*
 5. Click **Deploy** and verify `/health` and `/api/stock?symbol=AAPL`.
 
 ## Run Locally

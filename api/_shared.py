@@ -55,6 +55,10 @@ def supabase_service_key() -> str:
     return env_str("SUPABASE_SERVICE_ROLE_KEY")
 
 
+def supabase_anon_key() -> str:
+    return env_str("SUPABASE_ANON_KEY")
+
+
 def default_usd_sek() -> float:
     return env_float("DEFAULT_USD_SEK", 10.85)
 

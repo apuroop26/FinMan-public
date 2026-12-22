@@ -15,6 +15,7 @@ class handler(BaseHTTPRequestHandler):
                 "status": "ok",
                 "finnhubConfigured": bool(_shared.finnhub_key()),
                 "supabaseConfigured": bool(_shared.supabase_url() and _shared.supabase_service_key()),
+                "supabaseAuthConfigured": bool(_shared.supabase_url() and _shared.supabase_anon_key()),
                 "geminiConfigured": bool(_shared.gemini_key()),
             },
         )

@@ -37,6 +37,8 @@
 
   <!-- Vue 3 (Open Source Reactive Framework) -->
   <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <!-- Supabase JS Client (Auth + RLS Postgres) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
     :root {
@@ -161,6 +163,114 @@
 <body class="antialiased selection:bg-sky-500/30 selection:text-sky-200">
   <div id="app" v-cloak class="min-h-screen flex flex-col">
 
+    <!-- Loading Auth Session -->
+    <div v-if="!authReady" class="flex-1 flex items-center justify-center p-6">
+      <div class="text-center space-y-3">
+        <div class="w-11 h-11 mx-auto rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center animate-pulse">
+          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 3v18h18" />
+            <path d="m19 9-5 5-4-4-3 3" />
+          </svg>
+        </div>
+        <p class="text-xs font-mono text-slate-400">Connecting to FinMan secure session...</p>
+      </div>
+    </div>
+
+    <!-- Dedicated Login / Create Account Page -->
+    <div v-else-if="!currentUser" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <div class="w-full max-w-md rounded-2xl glass-card border border-slate-700/80 shadow-2xl p-6 sm:p-8 space-y-6">
+        <div class="flex items-center gap-3">
+          <div class="h-11 w-11 rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-emerald-500/20 border border-sky-400/30 flex items-center justify-center shadow-lg shadow-sky-500/10">
+            <svg class="w-6 h-6 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl font-bold tracking-tight text-white">FinMan</h1>
+            <p class="text-xs text-slate-400">Private Portfolio &amp; Stock Analyst Terminal</p>
+          </div>
+        </div>
+
+        <!-- Auth Mode Switcher -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+          <button type="button"
+                  @click="authMode = 'login'; authError = ''; authSuccess = ''"
+                  class="py-2 rounded-lg text-xs font-semibold transition"
+                  :class="authMode === 'login' ? 'bg-sky-500/20 text-white border border-sky-400/40' : 'text-slate-400 hover:text-slate-200'">
+            Sign In
+          </button>
+          <button type="button"
+                  @click="authMode = 'signup'; authError = ''; authSuccess = ''"
+                  class="py-2 rounded-lg text-xs font-semibold transition"
+                  :class="authMode === 'signup' ? 'bg-sky-500/20 text-white border border-sky-400/40' : 'text-slate-400 hover:text-slate-200'">
+            Create Account
+          </button>
+        </div>
+
+        <div v-if="!authConfigured"
+             class="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed">
+          Supabase Auth is not configured on this server yet. Add <code class="text-amber-100">SUPABASE_URL</code> and <code class="text-amber-100">SUPABASE_ANON_KEY</code> in Vercel Environment Variables.
+        </div>
+
+        <form @submit.prevent="submitAuth" class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Email Address</label>
+            <input v-model="authEmail"
+                   type="email"
+                   required
+                   autocomplete="email"
+                   placeholder="you@example.com"
+                   class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+              Password <span v-if="authMode === 'signup'" class="text-slate-500 font-normal normal-case">(min 6 characters)</span>
+            </label>
+            <div class="relative">
+              <input v-model="authPassword"
+                     :type="showPassword ? 'text' : 'password'"
+                     required
+                     minlength="6"
+                     :autocomplete="authMode === 'signup' ? 'new-password' : 'current-password'"
+                     placeholder="••••••••"
+                     class="w-full h-11 bg-slate-950 border border-slate-700 rounded-xl pl-3.5 pr-16 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              <button type="button"
+                      @click="showPassword = !showPassword"
+                      class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-200">
+                {{ showPassword ? 'Hide' : 'Show' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="authError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2.5 text-xs text-red-300">
+            {{ authError }}
+          </div>
+          <div v-if="authSuccess" class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-300">
+            {{ authSuccess }}
+          </div>
+
+          <button type="submit"
+                  :disabled="authSubmitting || !authConfigured"
+                  class="w-full h-11 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 disabled:opacity-50 text-white text-sm font-semibold shadow-lg shadow-sky-500/20 transition">
+            {{ authSubmitting ? 'Please wait...' : (authMode === 'login' ? 'Sign In to My Portfolio' : 'Create Private Account') }}
+          </button>
+        </form>
+
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800/90 p-3 flex items-start gap-2.5 text-[11px] text-slate-400 leading-relaxed">
+          <svg class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>Your holdings and transactions are saved privately to your account and isolated with Supabase Row-Level Security.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Authenticated App Shell -->
+    <template v-else>
+
     <!-- Top Navigation / Command Bar -->
     <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-obsidian/85 backdrop-blur-xl">
       <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
@@ -185,7 +295,7 @@
                   </span>
                 </div>
                 <p class="text-xs text-slate-400 hidden sm:block">
-                  Live Market Terminal &amp; Portfolio Analyst Agent (Browser-Local Storage)
+                  Private Account Portfolio &amp; Stock Analyst Agent
                 </p>
               </div>
             </div>
@@ -275,6 +385,18 @@
               </svg>
               <span>{{ isRefreshing ? 'Syncing Quotes...' : 'Refresh Quotes' }}</span>
             </button>
+
+            <!-- Signed-in User Pill & Sign Out -->
+            <div class="h-9 flex items-center gap-2 bg-slate-900/90 border border-slate-700/80 rounded-lg pl-2.5 pr-1.5 text-xs">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span class="text-slate-300 font-mono truncate max-w-[120px] sm:max-w-[160px]" :title="currentUser.email">
+                {{ currentUser.email }}
+              </span>
+              <button @click="signOut"
+                      class="px-2 py-1 rounded bg-slate-800 hover:bg-red-500/20 text-slate-300 hover:text-red-300 text-[11px] font-medium transition whitespace-nowrap">
+                Sign Out
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -311,7 +433,7 @@
         </div>
 
         <div class="text-xs text-slate-400 flex items-center gap-3">
-          <span>Your portfolio stays private in your browser's local storage.</span>
+          <span>Saved privately to your account ({{ currentUser.email }}).</span>
           <button v-if="activeHoldings.length"
                   @click="clearActiveTab"
                   class="text-slate-500 hover:text-red-400 underline">
@@ -478,7 +600,7 @@
                     <div class="flex items-center bg-slate-950/70 border border-slate-800 rounded-lg px-2 py-1" title="Shares held (auto-calculated when transactions exist)">
                       <span class="text-[10px] text-slate-500 mr-1 font-mono">QTY</span>
                       <input v-model.number="stock.shares"
-                             @change="savePortfolioMeta"
+                             @change="updateHoldingQty(stock)"
                              :readonly="stockTxCount(stock.symbol) > 0"
                              type="number"
                              min="0"
@@ -761,7 +883,7 @@
 
     <!-- Footer -->
     <footer class="border-t border-slate-800/80 py-4 px-4 sm:px-8 text-center text-xs text-slate-500">
-      FinMan Portfolio Terminal · Server-Cached Market REST API · Your holdings are stored locally in your browser. Informational analysis only, not financial advice.
+      FinMan Portfolio Terminal · Secured by Supabase Auth &amp; Row-Level Security · Informational analysis only, not financial advice.
     </footer>
 
     <!-- Modal: Add Portfolio & Transactions -->
@@ -1064,7 +1186,7 @@
             <label class="block rounded-xl border border-dashed border-slate-600 hover:border-sky-400 bg-slate-950/60 p-4 text-center cursor-pointer transition">
               <input type="file" accept=".csv,.txt" @change="handleCsvUpload" class="hidden" />
               <span class="text-xs font-medium text-sky-300">Click to upload portfolio .CSV</span>
-              <span class="block text-[11px] text-slate-500 mt-1">Processed locally in your browser — never uploaded to a database</span>
+              <span class="block text-[11px] text-slate-500 mt-1">Saved privately to your Supabase account with Row-Level Security</span>
             </label>
 
             <div>
@@ -1151,6 +1273,7 @@
       </div>
     </div>
 
+    </template>
   </div>
 
   <script>
@@ -1176,6 +1299,19 @@
 
     createApp({
       setup() {
+        let supabaseClient = null;
+        let activeLoadedUserId = null;
+        const authReady = ref(false);
+        const authConfigured = ref(false);
+        const currentUser = ref(null);
+        const authMode = ref('signin');
+        const authEmail = ref('');
+        const authPassword = ref('');
+        const showPassword = ref(false);
+        const authError = ref('');
+        const authSuccess = ref('');
+        const authSubmitting = ref(false);
+
         const activeAssetTab = ref('stocks');
         const stocks = ref([]);
         const funds = ref([]);
@@ -1487,14 +1623,120 @@
           };
         };
 
-        const savePortfolioMeta = () => {
-          localStorage.setItem('aq_pub_stocks', JSON.stringify(stocks.value.map(s => ({ symbol: s.symbol, shares: Number(s.shares) || 0, name: s.name, assetClass: 'STOCK' }))));
-          localStorage.setItem('aq_pub_funds', JSON.stringify(funds.value.map(f => ({ symbol: f.symbol, shares: Number(f.shares) || 0, name: f.name, assetClass: 'FUND' }))));
+        const txFromDbRow = (row) => ({
+          id: row.id,
+          assetClass: row.asset_class === 'FUND' ? 'FUND' : 'STOCK',
+          symbol: String(row.symbol || '').toUpperCase(),
+          type: row.tx_type === 'SELL' ? 'SELL' : 'BUY',
+          shares: Number(row.shares) || 0,
+          price: Number(row.price_usd) || 0,
+          tradeDate: row.trade_date || '',
+          saleDate: row.sale_date || '',
+          salePrice: row.sale_price_usd !== null && row.sale_price_usd !== undefined ? Number(row.sale_price_usd) : null,
+          commission: Number(row.commission_usd) || 0,
+          notes: row.notes || ''
+        });
+
+        const txToDbRow = (entry, userId) => ({
+          user_id: userId,
+          asset_class: entry.assetClass === 'FUND' ? 'FUND' : 'STOCK',
+          symbol: entry.symbol,
+          tx_type: entry.type === 'SELL' ? 'SELL' : 'BUY',
+          shares: Number(entry.shares) || 0,
+          price_usd: Number(entry.price) || 0,
+          trade_date: entry.tradeDate || todayIso(),
+          sale_date: entry.saleDate || null,
+          sale_price_usd: entry.salePrice !== null && entry.salePrice !== undefined && entry.salePrice !== '' ? Number(entry.salePrice) : null,
+          commission_usd: Number(entry.commission) || 0,
+          notes: entry.notes || ''
+        });
+
+        const upsertHoldingInSupabase = async (stock) => {
+          if (!supabaseClient || !currentUser.value || !stock?.symbol) return;
+          const payload = {
+            user_id: currentUser.value.id,
+            asset_class: stock.assetClass === 'FUND' ? 'FUND' : 'STOCK',
+            symbol: stock.symbol,
+            name: stock.name || stock.symbol,
+            isin: stock.isin || '',
+            shares: Number(stock.shares) || 0,
+            updated_at: new Date().toISOString()
+          };
+          const { error } = await supabaseClient
+            .from('user_holdings')
+            .upsert(payload, { onConflict: 'user_id,asset_class,symbol' });
+          if (error) {
+            console.warn('Holding sync error:', error.message);
+            connectionNotice.value = `Could not save ${stock.symbol} to your account: ${error.message}`;
+          }
         };
 
-        const saveTransactionsStorage = () => {
-          localStorage.setItem('aq_pub_transactions', JSON.stringify(transactions.value));
+        const upsertHoldingsBatchInSupabase = async (list) => {
+          if (!supabaseClient || !currentUser.value || !list?.length) return;
+          const nowIso = new Date().toISOString();
+          const rows = list.map(s => ({
+            user_id: currentUser.value.id,
+            asset_class: s.assetClass === 'FUND' ? 'FUND' : 'STOCK',
+            symbol: s.symbol,
+            name: s.name || s.symbol,
+            isin: s.isin || '',
+            shares: Number(s.shares) || 0,
+            updated_at: nowIso
+          }));
+          const { error } = await supabaseClient
+            .from('user_holdings')
+            .upsert(rows, { onConflict: 'user_id,asset_class,symbol' });
+          if (error) {
+            console.warn('Batch holdings sync error:', error.message);
+            connectionNotice.value = `Could not save holdings to your account: ${error.message}`;
+          }
         };
+
+        const deleteHoldingFromSupabase = async (assetClass, symbol) => {
+          if (!supabaseClient || !currentUser.value || !symbol) return;
+          const { error } = await supabaseClient
+            .from('user_holdings')
+            .delete()
+            .eq('user_id', currentUser.value.id)
+            .eq('asset_class', assetClass === 'FUND' ? 'FUND' : 'STOCK')
+            .eq('symbol', symbol);
+          if (error) {
+            console.warn('Delete holding error:', error.message);
+            connectionNotice.value = `Could not delete ${symbol}: ${error.message}`;
+          }
+        };
+
+        const clearHoldingsInSupabase = async (assetClass) => {
+          if (!supabaseClient || !currentUser.value) return;
+          const { error } = await supabaseClient
+            .from('user_holdings')
+            .delete()
+            .eq('user_id', currentUser.value.id)
+            .eq('asset_class', assetClass === 'FUND' ? 'FUND' : 'STOCK');
+          if (error) {
+            console.warn('Clear holdings error:', error.message);
+            connectionNotice.value = `Could not clear holdings: ${error.message}`;
+          }
+        };
+
+        const updateHoldingQty = (stock) => {
+          stock.shares = Math.max(0, Number(stock.shares) || 0);
+          upsertHoldingInSupabase(stock);
+        };
+
+        const clearUserSessionData = () => {
+          activeLoadedUserId = null;
+          stocks.value = [];
+          funds.value = [];
+          transactions.value = [];
+          lastUpdated.value = null;
+          connectionNotice.value = '';
+          showImportModal.value = false;
+          showSettingsModal.value = false;
+        };
+
+        const savePortfolioMeta = () => {};
+        const saveTransactionsStorage = () => {};
 
         const stockTxCount = (symbol) => transactions.value.filter(t => t.symbol === symbol).length;
 
@@ -1538,8 +1780,9 @@
           return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, unrealizedGain, unrealizedGainPct, realizedGain };
         };
 
-        const syncSharesFromTransactions = () => {
+        const syncSharesFromTransactions = async (persist = true) => {
           const symbolsWithTx = new Set(transactions.value.map(t => t.symbol));
+          const touched = [];
           for (const sym of symbolsWithTx) {
             const txSample = transactions.value.find(t => t.symbol === sym);
             const isFund = txSample?.assetClass === 'FUND';
@@ -1550,12 +1793,19 @@
               s = createBlankHolding(sym, stats.netShares, { assetClass: isFund ? 'FUND' : 'STOCK', fallbackPrice: Number(txSample?.price) || 0 });
               if (isFund) funds.value.push(s);
               else stocks.value.push(s);
+              touched.push(s);
             } else {
               const stats = positionStats(s);
-              s.shares = Number(stats.netShares.toFixed(6));
+              const nextShares = Number(stats.netShares.toFixed(6));
+              if (Number(s.shares) !== nextShares) {
+                s.shares = nextShares;
+                touched.push(s);
+              }
             }
           }
-          savePortfolioMeta();
+          if (persist && touched.length) {
+            await upsertHoldingsBatchInSupabase(touched);
+          }
         };
 
         const openPortfolioModal = (symbol = null, tab = 'add') => {
@@ -1596,7 +1846,7 @@
           if (qty <= 0) return;
 
           const assetClass = txForm.value.assetClass || (activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK');
-          const entry = {
+          let entry = {
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             assetClass,
             symbol: sym,
@@ -1610,10 +1860,22 @@
             notes: (txForm.value.notes || '').trim()
           };
 
+          if (supabaseClient && currentUser.value) {
+            const { data, error } = await supabaseClient
+              .from('user_transactions')
+              .insert(txToDbRow(entry, currentUser.value.id))
+              .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes')
+              .single();
+            if (error) {
+              connectionNotice.value = `Could not save transaction: ${error.message}`;
+              return;
+            }
+            if (data) entry = txFromDbRow(data);
+          }
+
           transactions.value.unshift(entry);
-          saveTransactionsStorage();
           const isNewSymbol = !stocks.value.some(s => s.symbol === sym) && !funds.value.some(f => f.symbol === sym);
-          syncSharesFromTransactions();
+          await syncSharesFromTransactions(true);
           if (isNewSymbol) await refreshAll();
 
           txForm.value.notes = '';
@@ -1622,15 +1884,34 @@
           portfolioTab.value = 'ledger';
         };
 
-        const deleteTransaction = (id) => {
+        const deleteTransaction = async (id) => {
+          if (supabaseClient && currentUser.value) {
+            const { error } = await supabaseClient
+              .from('user_transactions')
+              .delete()
+              .eq('id', id)
+              .eq('user_id', currentUser.value.id);
+            if (error) {
+              connectionNotice.value = `Could not delete transaction: ${error.message}`;
+              return;
+            }
+          }
           transactions.value = transactions.value.filter(t => t.id !== id);
-          saveTransactionsStorage();
-          syncSharesFromTransactions();
+          await syncSharesFromTransactions(true);
         };
 
-        const clearAllTransactions = () => {
+        const clearAllTransactions = async () => {
+          if (supabaseClient && currentUser.value) {
+            const { error } = await supabaseClient
+              .from('user_transactions')
+              .delete()
+              .eq('user_id', currentUser.value.id);
+            if (error) {
+              connectionNotice.value = `Could not clear transactions: ${error.message}`;
+              return;
+            }
+          }
           transactions.value = [];
-          saveTransactionsStorage();
         };
 
         const allTxSymbols = computed(() => [...new Set(transactions.value.map(t => t.symbol))]);
@@ -1743,40 +2024,46 @@
           const isFund = activeAssetTab.value === 'funds';
           const targetList = isFund ? funds : stocks;
           if (!targetList.value.some(s => s.symbol === sym)) {
-            targetList.value.push(createBlankHolding(sym, 10, { assetClass: isFund ? 'FUND' : 'STOCK' }));
-            savePortfolioMeta();
+            const newHolding = createBlankHolding(sym, 10, { assetClass: isFund ? 'FUND' : 'STOCK' });
+            targetList.value.push(newHolding);
+            await upsertHoldingInSupabase(newHolding);
             await refreshAll();
           }
           newTickerInput.value = '';
         };
 
-        const removeTicker = (symbol) => {
-          if (activeAssetTab.value === 'funds') {
+        const removeTicker = async (symbol) => {
+          const assetClass = activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK';
+          if (assetClass === 'FUND') {
             funds.value = funds.value.filter(s => s.symbol !== symbol);
           } else {
             stocks.value = stocks.value.filter(s => s.symbol !== symbol);
           }
-          savePortfolioMeta();
+          await deleteHoldingFromSupabase(assetClass, symbol);
         };
 
-        const clearActiveTab = () => {
-          if (activeAssetTab.value === 'funds') funds.value = [];
+        const clearActiveTab = async () => {
+          const assetClass = activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK';
+          if (assetClass === 'FUND') funds.value = [];
           else stocks.value = [];
-          savePortfolioMeta();
+          await clearHoldingsInSupabase(assetClass);
         };
 
-        const loadSampleWatchlist = () => {
-          if (activeAssetTab.value === 'funds') {
+        const loadSampleWatchlist = async () => {
+          const isFund = activeAssetTab.value === 'funds';
+          const assetClass = isFund ? 'FUND' : 'STOCK';
+          if (isFund) {
             funds.value = PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
           } else {
             stocks.value = PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
           }
-          savePortfolioMeta();
+          await clearHoldingsInSupabase(assetClass);
+          await upsertHoldingsBatchInSupabase(isFund ? funds.value : stocks.value);
           showImportModal.value = false;
           refreshAll();
         };
 
-        const applyBulkTickers = () => {
+        const applyBulkTickers = async () => {
           const parsed = bulkTickersInput.value
             .toUpperCase()
             .split(/[\s,;]+/)
@@ -1785,12 +2072,14 @@
           const unique = [...new Set(parsed)];
           if (!unique.length) return;
           const isFund = activeAssetTab.value === 'funds';
+          const assetClass = isFund ? 'FUND' : 'STOCK';
           const targetList = isFund ? funds : stocks;
           targetList.value = unique.map(sym => {
             const existing = targetList.value.find(s => s.symbol === sym);
-            return existing || createBlankHolding(sym, 10, { assetClass: isFund ? 'FUND' : 'STOCK' });
+            return existing || createBlankHolding(sym, 10, { assetClass });
           });
-          savePortfolioMeta();
+          await clearHoldingsInSupabase(assetClass);
+          await upsertHoldingsBatchInSupabase(targetList.value);
           showImportModal.value = false;
           refreshAll();
         };
@@ -1808,7 +2097,7 @@
           const file = e.target.files?.[0];
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = () => {
+          reader.onload = async () => {
             const text = String(reader.result || '');
             const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
             if (!lines.length) return;
@@ -1855,19 +2144,34 @@
             }
 
             if (importedTxs.length) {
-              transactions.value = [...importedTxs, ...transactions.value];
-              saveTransactionsStorage();
-              syncSharesFromTransactions();
+              let insertedRows = importedTxs;
+              if (supabaseClient && currentUser.value) {
+                const payload = importedTxs.map(t => txToDbRow(t, currentUser.value.id));
+                const { data, error } = await supabaseClient
+                  .from('user_transactions')
+                  .insert(payload)
+                  .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes');
+                if (error) {
+                  connectionNotice.value = `CSV transaction upload failed: ${error.message}`;
+                  return;
+                }
+                if (Array.isArray(data)) insertedRows = data.map(txFromDbRow);
+              }
+              transactions.value = [...insertedRows, ...transactions.value];
+              await syncSharesFromTransactions(true);
               showImportModal.value = false;
               refreshAll();
             } else if (importedSyms.length) {
-              const targetList = activeAssetTab.value === 'funds' ? funds : stocks;
+              const isFund = activeAssetTab.value === 'funds';
+              const assetClass = isFund ? 'FUND' : 'STOCK';
+              const targetList = isFund ? funds : stocks;
               const unique = [...new Set(importedSyms.map(x => x.symbol))];
               targetList.value = unique.map(sym => {
                 const totalQty = importedSyms.filter(x => x.symbol === sym).reduce((a, b) => a + b.shares, 0);
-                return createBlankHolding(sym, totalQty, { assetClass: activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK' });
+                return createBlankHolding(sym, totalQty, { assetClass });
               });
-              savePortfolioMeta();
+              await clearHoldingsInSupabase(assetClass);
+              await upsertHoldingsBatchInSupabase(targetList.value);
               showImportModal.value = false;
               refreshAll();
             }
@@ -2143,35 +2447,159 @@
           }
         };
 
-        onMounted(() => {
-          try {
-            const savedTx = JSON.parse(localStorage.getItem('aq_pub_transactions') || '[]');
-            if (Array.isArray(savedTx)) transactions.value = savedTx;
-          } catch {
-            transactions.value = [];
+        const loadUserPortfolioFromSupabase = async () => {
+          if (!supabaseClient || !currentUser.value) return;
+          const uid = currentUser.value.id;
+          activeLoadedUserId = uid;
+          const [holdingsRes, txRes] = await Promise.all([
+            supabaseClient
+              .from('user_holdings')
+              .select('asset_class, symbol, name, isin, shares')
+              .eq('user_id', uid)
+              .order('created_at', { ascending: true }),
+            supabaseClient
+              .from('user_transactions')
+              .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes, created_at')
+              .eq('user_id', uid)
+              .order('trade_date', { ascending: false })
+              .order('created_at', { ascending: false })
+          ]);
+
+          if (holdingsRes.error) {
+            connectionNotice.value = `Could not load your saved holdings: ${holdingsRes.error.message}`;
+          }
+          if (txRes.error) {
+            connectionNotice.value = `Could not load your saved transactions: ${txRes.error.message}`;
           }
 
-          try {
-            const savedStocks = JSON.parse(localStorage.getItem('aq_pub_stocks') || 'null');
-            stocks.value = Array.isArray(savedStocks)
-              ? savedStocks.map(item => createBlankHolding(item.symbol, item.shares, item))
-              : PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
-          } catch {
-            stocks.value = PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
-          }
+          const loadedHoldings = Array.isArray(holdingsRes.data) ? holdingsRes.data : [];
+          const loadedTxs = Array.isArray(txRes.data) ? txRes.data.map(txFromDbRow) : [];
 
-          try {
-            const savedFunds = JSON.parse(localStorage.getItem('aq_pub_funds') || 'null');
-            funds.value = Array.isArray(savedFunds)
-              ? savedFunds.map(item => createBlankHolding(item.symbol, item.shares, item))
-              : PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
-          } catch {
-            funds.value = PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
-          }
+          transactions.value = loadedTxs;
+          stocks.value = loadedHoldings
+            .filter(h => h.asset_class !== 'FUND')
+            .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'STOCK' }));
+          funds.value = loadedHoldings
+            .filter(h => h.asset_class === 'FUND')
+            .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'FUND' }));
 
-          if (transactions.value.length) syncSharesFromTransactions();
-          refreshAll();
-          resetPollingTimer();
+          if (transactions.value.length) {
+            await syncSharesFromTransactions(false);
+          }
+        };
+
+        const submitAuth = async () => {
+          authError.value = '';
+          authSuccess.value = '';
+          if (!supabaseClient) {
+            authError.value = 'Supabase Auth is not configured on the server yet.';
+            return;
+          }
+          const email = authEmail.value.trim();
+          const password = authPassword.value;
+          if (!email || !password) {
+            authError.value = 'Please enter both email and password.';
+            return;
+          }
+          if (password.length < 6) {
+            authError.value = 'Password must be at least 6 characters.';
+            return;
+          }
+          authSubmitting.value = true;
+          try {
+            if (authMode.value === 'signup') {
+              const { data, error } = await supabaseClient.auth.signUp({ email, password });
+              if (error) {
+                authError.value = error.message;
+                return;
+              }
+              if (data.session?.user) {
+                currentUser.value = data.session.user;
+                authPassword.value = '';
+                await loadUserPortfolioFromSupabase();
+                resetPollingTimer();
+                await refreshAll();
+              } else {
+                authSuccess.value = 'Account created! Please check your email to confirm your address, then sign in.';
+                authMode.value = 'signin';
+                authPassword.value = '';
+              }
+            } else {
+              const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+              if (error) {
+                authError.value = error.message;
+                return;
+              }
+              if (data.session?.user) {
+                currentUser.value = data.session.user;
+                authPassword.value = '';
+                await loadUserPortfolioFromSupabase();
+                resetPollingTimer();
+                await refreshAll();
+              }
+            }
+          } catch (err) {
+            authError.value = err?.message || 'Authentication failed. Please try again.';
+          } finally {
+            authSubmitting.value = false;
+          }
+        };
+
+        const signOut = async () => {
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          if (supabaseClient) {
+            await supabaseClient.auth.signOut();
+          }
+          currentUser.value = null;
+          authPassword.value = '';
+          authError.value = '';
+          authSuccess.value = '';
+          clearUserSessionData();
+        };
+
+        onMounted(async () => {
+          try {
+            const cfg = await fetchJson('/api/config');
+            if (cfg?.supabaseUrl && cfg?.supabaseAnonKey && window.supabase) {
+              authConfigured.value = true;
+              supabaseClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+
+              supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+                const nextUser = session?.user || null;
+                currentUser.value = nextUser;
+                if (nextUser) {
+                  if (activeLoadedUserId !== nextUser.id) {
+                    await loadUserPortfolioFromSupabase();
+                    resetPollingTimer();
+                    await refreshAll();
+                  }
+                } else {
+                  if (pollTimer) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                  }
+                  clearUserSessionData();
+                }
+              });
+
+              const { data: { session } } = await supabaseClient.auth.getSession();
+              if (session?.user) {
+                currentUser.value = session.user;
+                await loadUserPortfolioFromSupabase();
+                resetPollingTimer();
+                await refreshAll();
+              } else {
+                clearUserSessionData();
+              }
+            }
+          } catch (err) {
+            console.warn('Auth bootstrap failed:', err?.message || err);
+          } finally {
+            authReady.value = true;
+          }
         });
 
         onUnmounted(() => {
@@ -2179,6 +2607,19 @@
         });
 
         return {
+          authReady,
+          authConfigured,
+          currentUser,
+          authMode,
+          authEmail,
+          authPassword,
+          showPassword,
+          authError,
+          authSuccess,
+          authSubmitting,
+          submitAuth,
+          signOut,
+          updateHoldingQty,
           activeAssetTab,
           stocks,
           funds,
