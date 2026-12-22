@@ -1,0 +1,2246 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisQuant — Public Stock &amp; Fund Analyst Terminal</title>
+
+  <!-- Modern Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS (Open Source Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          colors: {
+            obsidian: '#050811',
+            surface: '#0c1222',
+            panel: '#11192e',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Vue 3 (Open Source Reactive Framework) -->
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    body {
+      background-color: #050811;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.10), transparent),
+        radial-gradient(ellipse 60% 45% at 85% 0%, rgba(139, 92, 246, 0.10), transparent),
+        radial-gradient(ellipse 70% 50% at 50% 100%, rgba(16, 185, 129, 0.06), transparent);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass-card {
+      background: linear-gradient(160deg, rgba(17, 25, 46, 0.88) 0%, rgba(10, 15, 30, 0.94) 100%);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.3s ease,
+                  border-color 0.3s ease;
+    }
+
+    .glass-card:hover {
+      transform: translateY(-3px);
+    }
+
+    /* Dynamic glowing shadows matching the price arrow color */
+    .card-glow-up {
+      border: 1px solid rgba(16, 185, 129, 0.48);
+      box-shadow:
+        0 0 28px -4px rgba(16, 185, 129, 0.42),
+        0 0 12px -2px rgba(16, 185, 129, 0.24),
+        inset 0 1px 0 0 rgba(16, 185, 129, 0.18);
+    }
+    .card-glow-up:hover {
+      border-color: rgba(16, 185, 129, 0.78);
+      box-shadow:
+        0 0 40px -2px rgba(16, 185, 129, 0.58),
+        0 0 18px -2px rgba(16, 185, 129, 0.36),
+        inset 0 1px 0 0 rgba(16, 185, 129, 0.28);
+    }
+
+    .card-glow-down {
+      border: 1px solid rgba(239, 68, 68, 0.48);
+      box-shadow:
+        0 0 28px -4px rgba(239, 68, 68, 0.42),
+        0 0 12px -2px rgba(239, 68, 68, 0.24),
+        inset 0 1px 0 0 rgba(239, 68, 68, 0.18);
+    }
+    .card-glow-down:hover {
+      border-color: rgba(239, 68, 68, 0.78);
+      box-shadow:
+        0 0 40px -2px rgba(239, 68, 68, 0.58),
+        0 0 18px -2px rgba(239, 68, 68, 0.36),
+        inset 0 1px 0 0 rgba(239, 68, 68, 0.28);
+    }
+
+    .card-glow-flat {
+      border: 1px solid rgba(234, 179, 8, 0.50);
+      box-shadow:
+        0 0 28px -4px rgba(234, 179, 8, 0.42),
+        0 0 12px -2px rgba(234, 179, 8, 0.24),
+        inset 0 1px 0 0 rgba(234, 179, 8, 0.18);
+    }
+    .card-glow-flat:hover {
+      border-color: rgba(234, 179, 8, 0.80);
+      box-shadow:
+        0 0 40px -2px rgba(234, 179, 8, 0.58),
+        0 0 18px -2px rgba(234, 179, 8, 0.36),
+        inset 0 1px 0 0 rgba(234, 179, 8, 0.28);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.65);
+    }
+
+    [v-cloak] {
+      display: none;
+    }
+
+    @keyframes pulse-soft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .animate-pulse-soft {
+      animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div id="app" v-cloak class="min-h-screen flex flex-col">
+
+    <!-- Top Navigation / Command Bar -->
+    <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-obsidian/85 backdrop-blur-xl">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <!-- Brand + Status -->
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="h-10 w-10 rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-emerald-500/20 border border-sky-400/30 flex items-center justify-center shadow-lg shadow-sky-500/10">
+                <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v18h18" />
+                  <path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AegisQuant</h1>
+                  <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                        :class="dataStatusBadgeClass">
+                    <span class="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle"
+                          :class="dataStatusDotClass"></span>
+                    {{ dataStatusLabel }}
+                  </span>
+                </div>
+                <p class="text-xs text-slate-400 hidden sm:block">
+                  Live Market Terminal &amp; Portfolio Analyst Agent (Browser-Local Storage)
+                </p>
+              </div>
+            </div>
+
+            <!-- Mobile quick refresh -->
+            <button @click="refreshAll()"
+                    :disabled="isRefreshing"
+                    class="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition disabled:opacity-50">
+              <svg class="w-3.5 h-3.5" :class="{'animate-spin': isRefreshing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
+              <span>{{ isRefreshing ? 'Syncing' : 'Refresh' }}</span>
+            </button>
+          </div>
+
+          <!-- Controls -->
+          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            <!-- Quick Add Ticker -->
+            <form @submit.prevent="addTicker" class="flex items-center flex-1 sm:flex-initial min-w-[200px]">
+              <div class="flex items-center h-9 w-full sm:w-52 bg-slate-900/90 border border-slate-700/80 rounded-lg overflow-hidden focus-within:border-sky-500 transition">
+                <input v-model="newTickerInput"
+                       type="text"
+                       maxlength="12"
+                       placeholder="Ticker (e.g. GOOGL)"
+                       class="flex-1 min-w-0 h-full bg-transparent px-3 text-xs text-white placeholder-slate-500 focus:outline-none font-mono uppercase" />
+                <button type="submit"
+                        title="Add ticker to active tab"
+                        class="shrink-0 h-full inline-flex items-center justify-center gap-1 px-3 bg-slate-800/90 hover:bg-slate-700 border-l border-slate-700/80 text-xs font-semibold text-sky-300 whitespace-nowrap transition">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>Add</span>
+                </button>
+              </div>
+            </form>
+
+            <!-- Periodic Polling Selector -->
+            <div class="h-9 flex items-center gap-1.5 bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 text-xs whitespace-nowrap">
+              <span class="text-slate-400 hidden sm:inline">Auto-Fetch:</span>
+              <select v-model.number="pollIntervalSec"
+                      @change="resetPollingTimer"
+                      class="bg-transparent text-slate-200 font-mono focus:outline-none cursor-pointer">
+                <option value="0" class="bg-slate-900">Off</option>
+                <option value="60" class="bg-slate-900">60s</option>
+                <option value="120" class="bg-slate-900">2m</option>
+                <option value="300" class="bg-slate-900">5m</option>
+                <option value="600" class="bg-slate-900">10m</option>
+              </select>
+              <span v-if="pollIntervalSec > 0" class="text-[11px] font-mono text-sky-400 tabular-nums pl-1.5 border-l border-slate-700">
+                {{ countdownSec }}s
+              </span>
+            </div>
+
+            <!-- Add Portfolio & Transactions Button -->
+            <button @click="openPortfolioModal()"
+                    class="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 whitespace-nowrap transition">
+              <svg class="w-3.5 h-3.5 text-violet-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+                <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+              </svg>
+              <span>Add Portfolio</span>
+              <span v-if="transactions.length"
+                    class="ml-0.5 px-1.5 py-0.2 rounded-full bg-violet-500/20 text-violet-300 font-mono text-[10px]">
+                {{ transactions.length }}
+              </span>
+            </button>
+
+            <!-- Settings Button (No API Key Required) -->
+            <button @click="showSettingsModal = true"
+                    class="h-9 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium bg-slate-900/90 hover:bg-slate-800 text-slate-200 border border-slate-700/80 whitespace-nowrap transition">
+              <svg class="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+              <span>Preferences</span>
+            </button>
+
+            <!-- Desktop Sync Button -->
+            <button @click="refreshAll()"
+                    :disabled="isRefreshing"
+                    class="hidden lg:inline-flex h-9 items-center gap-1.5 px-3.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg shadow-sky-500/20 whitespace-nowrap transition disabled:opacity-50">
+              <svg class="w-3.5 h-3.5 shrink-0" :class="{'animate-spin': isRefreshing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
+              <span>{{ isRefreshing ? 'Syncing Quotes...' : 'Refresh Quotes' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
+
+      <!-- Stocks / Funds Toggleable Tab Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-800 shadow-inner">
+          <button @click="activeAssetTab = 'stocks'"
+                  class="px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2"
+                  :class="activeAssetTab === 'stocks'
+                    ? 'bg-gradient-to-r from-sky-500/25 to-indigo-500/25 text-white border border-sky-400/40 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'">
+            <span>Stocks</span>
+            <span class="px-1.5 py-0.2 rounded-md text-[10px] font-mono"
+                  :class="activeAssetTab === 'stocks' ? 'bg-sky-500/25 text-sky-200' : 'bg-slate-800 text-slate-400'">
+              {{ stocks.length }}
+            </span>
+          </button>
+          <button @click="activeAssetTab = 'funds'"
+                  class="px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2"
+                  :class="activeAssetTab === 'funds'
+                    ? 'bg-gradient-to-r from-sky-500/25 to-indigo-500/25 text-white border border-sky-400/40 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'">
+            <span>Funds</span>
+            <span class="px-1.5 py-0.2 rounded-md text-[10px] font-mono"
+                  :class="activeAssetTab === 'funds' ? 'bg-sky-500/25 text-sky-200' : 'bg-slate-800 text-slate-400'">
+              {{ funds.length }}
+            </span>
+          </button>
+        </div>
+
+        <div class="text-xs text-slate-400 flex items-center gap-3">
+          <span>Your portfolio stays private in your browser's local storage.</span>
+          <button v-if="activeHoldings.length"
+                  @click="clearActiveTab"
+                  class="text-slate-500 hover:text-red-400 underline">
+            Clear {{ activeAssetTab }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Connection Notice Banner -->
+      <div v-if="connectionNotice && !hideNoticeBanner"
+           class="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
+        <div class="flex items-start sm:items-center gap-2.5 text-amber-200">
+          <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5 sm:mt-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span>{{ connectionNotice }}</span>
+        </div>
+        <button @click="hideNoticeBanner = true"
+                class="px-2 py-1 text-amber-300/70 hover:text-amber-200 text-xs self-end sm:self-center">
+          Dismiss
+        </button>
+      </div>
+
+      <!-- Portfolio Summary KPI Strip -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800/90 p-4 backdrop-blur-md">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Portfolio Value</div>
+          <div class="mt-1 flex items-baseline gap-2 flex-wrap">
+            <span class="text-xl sm:text-2xl font-bold text-white font-mono tabular-nums">
+              {{ formatCurrency(portfolioSummary.totalValue) }}
+            </span>
+            <span class="text-xs sm:text-sm font-semibold text-sky-300/90 font-mono tabular-nums">
+              ({{ formatSek(portfolioSummary.totalValue) }})
+            </span>
+          </div>
+          <div class="mt-1 text-xs text-slate-400 flex items-center gap-1.5 flex-wrap">
+            <span>{{ activeHoldings.length }} {{ activeAssetTab === 'funds' ? (activeHoldings.length === 1 ? 'fund' : 'funds') : (activeHoldings.length === 1 ? 'position' : 'positions') }}</span>
+            <span v-if="portfolioSummary.hasCostBasis"
+                  class="font-mono tabular-nums"
+                  :class="portfolioSummary.totalUnrealized >= 0 ? 'text-emerald-400' : 'text-red-400'">
+              · {{ formatSignedDual(portfolioSummary.totalUnrealized) }} total
+            </span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800/90 p-4 backdrop-blur-md">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Day P&amp;L vs. Open</div>
+          <div class="mt-1 flex items-baseline gap-2 flex-wrap font-mono tabular-nums"
+               :class="portfolioSummary.dayDelta >= 0 ? 'text-emerald-400' : 'text-red-400'">
+            <span class="text-xl sm:text-2xl font-bold">
+              {{ portfolioSummary.dayDelta >= 0 ? '+' : '' }}{{ formatCurrency(portfolioSummary.dayDelta) }}
+            </span>
+            <span class="text-xs sm:text-sm font-semibold opacity-90">
+              ({{ portfolioSummary.dayDelta >= 0 ? '+' : '' }}{{ formatSek(portfolioSummary.dayDelta) }})
+            </span>
+          </div>
+          <div class="mt-1 text-xs font-mono tabular-nums"
+               :class="portfolioSummary.dayDeltaPct >= 0 ? 'text-emerald-400/85' : 'text-red-400/85'">
+            {{ portfolioSummary.dayDeltaPct >= 0 ? '+' : '' }}{{ portfolioSummary.dayDeltaPct.toFixed(2) }}% intraday
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800/90 p-4 backdrop-blur-md">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Portfolio Consensus</div>
+          <div class="mt-1 text-xl sm:text-2xl font-bold" :class="portfolioSummary.consensusColor">
+            {{ portfolioSummary.consensusLabel }}
+          </div>
+          <div class="mt-1 text-xs text-slate-400 tabular-nums">
+            {{ portfolioSummary.avgBuyPct.toFixed(0) }}% Buy · {{ portfolioSummary.avgHoldPct.toFixed(0) }}% Hold · {{ portfolioSummary.avgSellPct.toFixed(0) }}% Sell
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900/75 border border-slate-800/90 p-4 backdrop-blur-md">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Last Server Sync</div>
+          <div class="mt-1 text-base sm:text-lg font-semibold text-slate-100 font-mono tabular-nums">
+            {{ lastUpdatedText }}
+          </div>
+          <div class="mt-1 text-xs text-slate-400 truncate font-mono">
+            1 USD = <span class="text-sky-300 font-semibold">{{ usdToSek.toFixed(2) }} SEK</span>
+            <span class="text-[10px] text-slate-500">({{ fxSource === 'live' ? 'Live' : 'Est.' }})</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Responsive Main Split: Cards Grid + AI Stock Analyst Agent -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        <!-- Left / Main: Cards Grid -->
+        <section class="xl:col-span-8 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-white tracking-tight">
+                {{ activeAssetTab === 'funds' ? 'Funds &amp; ETFs Watchlist' : 'Stocks Watchlist' }}
+              </h2>
+              <p class="text-xs text-slate-400">
+                Card glow &amp; arrow reflect live performance relative to today's opening price
+              </p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-slate-400 bg-slate-900/70 border border-slate-800 px-3 py-1.5 rounded-full">
+              <span class="inline-flex items-center gap-1 text-emerald-400 font-medium"><span>▲</span> Above Open</span>
+              <span class="inline-flex items-center gap-1 text-red-400 font-medium"><span>▼</span> Below Open</span>
+              <span class="inline-flex items-center gap-1 text-yellow-400 font-medium"><span>⇕</span> Flat</span>
+            </div>
+          </div>
+
+          <div v-if="!activeHoldings.length"
+               class="rounded-2xl border border-dashed border-slate-700 bg-slate-900/40 p-10 text-center space-y-3">
+            <p class="text-sm font-semibold text-slate-200">No {{ activeAssetTab }} in your watchlist yet</p>
+            <p class="text-xs text-slate-400">Add a ticker symbol in the top bar or open <strong>Add Portfolio</strong> to log buy/sell transactions or import a CSV.</p>
+            <div class="flex justify-center gap-2 pt-1">
+              <button @click="openPortfolioModal(null, 'add')"
+                      class="px-4 py-2 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-white">
+                + Add Transaction
+              </button>
+              <button @click="loadSampleWatchlist"
+                      class="px-4 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200">
+                Load Sample {{ activeAssetTab === 'funds' ? 'Funds' : 'Stocks' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Responsive Grid: 1 col phone, 2 cols tablet & desktop -->
+          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <article v-for="stock in activeHoldings"
+                     :key="stock.symbol"
+                     class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 relative overflow-hidden"
+                     :class="glowClass(stock)">
+
+              <!-- Card Header -->
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-12 h-12 rounded-xl bg-slate-950/90 border border-slate-700/70 flex items-center justify-center shrink-0 overflow-hidden p-1.5 shadow-inner">
+                    <img v-if="stock.logoUrl && !stock.logoFailed"
+                         :src="stock.logoUrl"
+                         :alt="stock.symbol + ' logo'"
+                         @error="stock.logoFailed = true"
+                         class="w-full h-full object-contain rounded-lg" />
+                    <div v-else class="w-full h-full flex items-center justify-center" v-html="getFallbackLogoSvg(stock.symbol)"></div>
+                  </div>
+
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono font-bold text-base text-white tracking-tight">{{ stock.symbol }}</span>
+                      <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-400 border border-slate-700/70">
+                        {{ stock.exchange || 'US' }}
+                      </span>
+                    </div>
+                    <h3 class="text-sm font-medium text-slate-300 truncate" :title="stock.name">
+                      {{ stock.name }}
+                    </h3>
+                  </div>
+                </div>
+
+                <!-- Right Column: Lots + QTY + Remove, and Total Holding Value in USD & SEK below -->
+                <div class="flex flex-col items-end gap-1.5 shrink-0">
+                  <div class="flex items-center gap-1.5">
+                    <button @click="openPortfolioModal(stock.symbol, 'add')"
+                            title="Add / View buy & sell transactions for this ticker"
+                            class="px-2 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-[10px] font-mono font-semibold text-violet-300 transition whitespace-nowrap">
+                      Lots{{ stockTxCount(stock.symbol) ? ' (' + stockTxCount(stock.symbol) + ')' : '' }}
+                    </button>
+                    <div class="flex items-center bg-slate-950/70 border border-slate-800 rounded-lg px-2 py-1" title="Shares held (auto-calculated when transactions exist)">
+                      <span class="text-[10px] text-slate-500 mr-1 font-mono">QTY</span>
+                      <input v-model.number="stock.shares"
+                             @change="savePortfolioMeta"
+                             :readonly="stockTxCount(stock.symbol) > 0"
+                             type="number"
+                             min="0"
+                             step="any"
+                             class="w-12 bg-transparent text-right text-xs font-mono text-slate-200 focus:outline-none tabular-nums" />
+                    </div>
+                    <button @click="removeTicker(stock.symbol)"
+                            title="Remove from watchlist"
+                            class="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="text-right font-mono tabular-nums leading-tight pr-0.5">
+                    <div class="text-xs font-semibold text-white">
+                      {{ formatCurrency((Number(stock.shares) || 0) * (stock.currentPrice || 0)) }}
+                    </div>
+                    <div class="text-[10px] text-sky-300/90">
+                      {{ formatSek((Number(stock.shares) || 0) * (stock.currentPrice || 0)) }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Price + Directional Arrow + Today's Open + Intraday Sparkline -->
+              <div class="rounded-xl bg-slate-950/65 border border-slate-800/80 p-3.5 space-y-3">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Current Price</div>
+                    <div class="mt-0.5 flex items-center gap-2.5 flex-wrap">
+                      <div class="flex items-baseline gap-2 flex-wrap">
+                        <span class="text-2xl sm:text-3xl font-extrabold text-white font-mono tabular-nums tracking-tight">
+                          {{ formatCurrency(stock.currentPrice) }}
+                        </span>
+                        <span class="text-xs sm:text-sm font-semibold text-sky-300/90 font-mono tabular-nums">
+                          {{ formatSek(stock.currentPrice) }}
+                        </span>
+                      </div>
+
+                      <!-- Price Arrow -->
+                      <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg border"
+                            :class="arrowBadgeClass(stock)"
+                            :title="directionLabel(stock)">
+                        <svg v-if="priceDirection(stock) === 'up'" class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="12" y1="19" x2="12" y2="5" />
+                          <polyline points="5 12 12 5 19 12" />
+                        </svg>
+                        <svg v-else-if="priceDirection(stock) === 'down'" class="w-5 h-5 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="12" y1="5" x2="12" y2="19" />
+                          <polyline points="19 12 12 19 5 12" />
+                        </svg>
+                        <svg v-else class="w-5 h-5 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                          <polyline points="8 7 12 3 16 7" />
+                          <line x1="12" y1="3" x2="12" y2="21" />
+                          <polyline points="8 17 12 21 16 17" />
+                        </svg>
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Intraday Mini Sparkline -->
+                  <div class="w-24 sm:w-28 h-12 shrink-0" v-if="stock.sparkline && stock.sparkline.length > 1">
+                    <svg viewBox="0 0 120 44" class="w-full h-full overflow-visible">
+                      <line x1="0" :y1="openLineY(stock)" x2="120" :y2="openLineY(stock)"
+                            stroke="rgba(148,163,184,0.28)" stroke-width="1" stroke-dasharray="3 3" />
+                      <polyline fill="none"
+                                :stroke="sparklineStroke(stock)"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                :points="sparklinePoints(stock)" />
+                    </svg>
+                  </div>
+                </div>
+
+                <!-- Opening Price & Intraday Delta Row -->
+                <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
+                  <div>
+                    <span class="text-slate-400 block text-[11px]">Today's Opening Price</span>
+                    <div class="flex items-baseline gap-1.5 flex-wrap">
+                      <span class="font-mono font-semibold text-slate-100 tabular-nums">
+                        {{ formatCurrency(stock.openPrice) }}
+                      </span>
+                      <span class="font-mono text-[11px] text-slate-400 tabular-nums">
+                        ({{ formatSek(stock.openPrice) }})
+                      </span>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-slate-400 block text-[11px]">Change Since Open</span>
+                    <span class="font-mono font-semibold tabular-nums block" :class="deltaTextClass(stock)">
+                      {{ formatDelta(stock) }}
+                    </span>
+                    <span class="font-mono text-[11px] tabular-nums opacity-85" :class="deltaTextClass(stock)">
+                      {{ formatDeltaSek(stock) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- ANALYST CONSENSUS (Buy, Hold, Sell Stacked Vertically) -->
+              <div class="rounded-xl bg-slate-950/65 border border-slate-800/80 p-3.5">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-[11px] font-bold uppercase tracking-widest text-slate-300">
+                    ANALYST CONSENSUS
+                  </span>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border"
+                        :class="consensusBadgeClass(stock)">
+                    {{ dominantConsensus(stock) }}
+                  </span>
+                </div>
+
+                <div class="flex flex-col gap-2.5">
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold text-emerald-400 tracking-wide">BUY</span>
+                      <span class="font-mono text-slate-300 tabular-nums">
+                        {{ stock.consensus.buy }} ({{ consensusPct(stock, 'buy') }}%)
+                      </span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-500"
+                           :style="{ width: consensusPct(stock, 'buy') + '%' }"></div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold text-yellow-400 tracking-wide">HOLD</span>
+                      <span class="font-mono text-slate-300 tabular-nums">
+                        {{ stock.consensus.hold }} ({{ consensusPct(stock, 'hold') }}%)
+                      </span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-yellow-500 to-amber-400 transition-all duration-500"
+                           :style="{ width: consensusPct(stock, 'hold') + '%' }"></div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-1">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold text-red-400 tracking-wide">SELL</span>
+                      <span class="font-mono text-slate-300 tabular-nums">
+                        {{ stock.consensus.sell }} ({{ consensusPct(stock, 'sell') }}%)
+                      </span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div class="h-full rounded-full bg-gradient-to-r from-red-500 to-rose-400 transition-all duration-500"
+                           :style="{ width: consensusPct(stock, 'sell') + '%' }"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 5 Recent News Stories with Links -->
+              <div class="rounded-xl bg-slate-950/65 border border-slate-800/80 p-3.5">
+                <div class="flex items-center justify-between mb-2.5">
+                  <span class="text-[11px] font-bold uppercase tracking-widest text-slate-300">
+                    RECENT NEWS ({{ stock.news.slice(0, 5).length }})
+                  </span>
+                  <span class="text-[10px] font-mono text-slate-500">Market Feed</span>
+                </div>
+
+                <ul class="divide-y divide-slate-800/70">
+                  <li v-for="(item, idx) in stock.news.slice(0, 5)"
+                      :key="idx"
+                      class="py-2 first:pt-0 last:pb-0">
+                    <a :href="item.link"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="group block">
+                      <p class="text-xs font-medium text-slate-200 group-hover:text-sky-300 transition line-clamp-2 leading-snug">
+                        {{ item.title }}
+                      </p>
+                      <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                        <span class="truncate pr-2">{{ item.publisher }}</span>
+                        <span class="font-mono shrink-0">{{ item.timeAgo }}</span>
+                      </div>
+                    </a>
+                  </li>
+                </ul>
+              </div>
+
+            </article>
+          </div>
+        </section>
+
+        <!-- Right Sidebar: AI Stock Analyst Agent -->
+        <aside class="xl:col-span-4 xl:sticky xl:top-24 space-y-4">
+          <div class="rounded-2xl bg-gradient-to-b from-slate-900/95 to-slate-950/95 border border-indigo-500/35 shadow-2xl shadow-indigo-950/40 backdrop-blur-xl overflow-hidden">
+
+            <div class="px-5 py-4 border-b border-slate-800/90 bg-gradient-to-r from-indigo-500/10 via-sky-500/10 to-emerald-500/5 flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center">
+                  <svg class="w-5 h-5 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
+                    <path d="M16 14a4 4 0 0 1 4 4v2H4v-2a4 4 0 0 1 4-4h8z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 class="text-sm font-bold text-white">Stock Analyst Agent</h2>
+                  <p class="text-[11px] text-slate-400">
+                    {{ serverStatus.geminiConfigured || geminiApiKey ? 'AI + Quantitative Portfolio Advisor' : 'Quantitative & News Advisor' }}
+                  </p>
+                </div>
+              </div>
+              <button @click="generatePortfolioBriefing"
+                      class="px-2.5 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-[11px] font-semibold text-indigo-200 transition">
+                Run Audit
+              </button>
+            </div>
+
+            <div class="p-4 space-y-3 border-b border-slate-800/80 max-h-[340px] overflow-y-auto">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Live Portfolio Signals</span>
+                <span class="text-[11px] font-mono text-indigo-300">Risk Score: {{ portfolioRisk.score }}/10</span>
+              </div>
+
+              <div v-for="(insight, idx) in analystInsights"
+                   :key="idx"
+                   class="rounded-xl p-3 border text-xs leading-relaxed"
+                   :class="insightCardClass(insight.type)">
+                <div class="font-semibold mb-0.5 flex items-center gap-1.5">
+                  <span>{{ insight.badge }}</span>
+                  <span>{{ insight.title }}</span>
+                </div>
+                <p class="text-slate-300/95">{{ insight.body }}</p>
+              </div>
+            </div>
+
+            <div class="p-4 space-y-3">
+              <div class="flex flex-wrap gap-1.5">
+                <button v-for="prompt in quickPrompts"
+                        :key="prompt"
+                        @click="askAnalyst(prompt)"
+                        class="text-[11px] px-2.5 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700 text-slate-300 border border-slate-700/70 transition">
+                  {{ prompt }}
+                </button>
+              </div>
+
+              <div ref="chatContainer"
+                   class="h-60 overflow-y-auto space-y-2.5 pr-1 text-xs">
+                <div v-for="(msg, i) in chatMessages"
+                     :key="i"
+                     class="flex"
+                     :class="msg.role === 'user' ? 'justify-end' : 'justify-start'">
+                  <div class="max-w-[90%] rounded-xl px-3 py-2 leading-relaxed whitespace-pre-line"
+                       :class="msg.role === 'user'
+                         ? 'bg-sky-600/30 border border-sky-500/40 text-sky-100'
+                         : 'bg-slate-900 border border-slate-800 text-slate-200'">
+                    {{ msg.text }}
+                  </div>
+                </div>
+                <div v-if="isAnalystThinking" class="flex justify-start">
+                  <div class="rounded-xl px-3 py-2 bg-slate-900 border border-slate-800 text-slate-400 text-xs animate-pulse-soft">
+                    Analyzing portfolio metrics, consensus &amp; news...
+                  </div>
+                </div>
+              </div>
+
+              <form @submit.prevent="submitChat" class="flex items-center gap-2">
+                <input v-model="chatInput"
+                       type="text"
+                       placeholder="Ask about rebalancing, risk, or a ticker..."
+                       class="flex-1 bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+                <button type="submit"
+                        :disabled="isAnalystThinking || !chatInput.trim()"
+                        class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-40 text-white text-xs font-semibold transition">
+                  Ask
+                </button>
+              </form>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800/80 py-4 px-4 sm:px-8 text-center text-xs text-slate-500">
+      AegisQuant Public Portfolio Terminal · Server-Cached Market REST API · Your holdings are stored locally in your browser. Informational analysis only, not financial advice.
+    </footer>
+
+    <!-- Modal: Add Portfolio & Transactions -->
+    <div v-if="showImportModal"
+         @click.self="showImportModal = false"
+         class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-3xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
+        <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+          <div>
+            <h3 class="text-base font-bold text-white">Add Portfolio &amp; Transaction Lots</h3>
+            <p class="text-xs text-slate-400">Record buys, sales, purchase/sale dates, or import/export a portfolio CSV</p>
+          </div>
+          <button @click="showImportModal = false" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 text-sm">✕</button>
+        </div>
+
+        <div class="px-6 pt-3 border-b border-slate-800 flex items-center gap-2 bg-slate-950/30 overflow-x-auto">
+          <button @click="portfolioTab = 'add'"
+                  class="px-3.5 py-2 text-xs font-semibold border-b-2 transition whitespace-nowrap"
+                  :class="portfolioTab === 'add' ? 'border-sky-400 text-sky-300' : 'border-transparent text-slate-400 hover:text-slate-200'">
+            + Add Transaction
+          </button>
+          <button @click="portfolioTab = 'ledger'"
+                  class="px-3.5 py-2 text-xs font-semibold border-b-2 transition whitespace-nowrap"
+                  :class="portfolioTab === 'ledger' ? 'border-sky-400 text-sky-300' : 'border-transparent text-slate-400 hover:text-slate-200'">
+            Transactions &amp; Lots ({{ transactions.length }})
+          </button>
+          <button @click="portfolioTab = 'csv'"
+                  class="px-3.5 py-2 text-xs font-semibold border-b-2 transition whitespace-nowrap"
+                  :class="portfolioTab === 'csv' ? 'border-sky-400 text-sky-300' : 'border-transparent text-slate-400 hover:text-slate-200'">
+            Import CSV / Bulk Tickers
+          </button>
+        </div>
+
+        <div class="p-6 overflow-y-auto space-y-5">
+
+          <!-- TAB 1: Add Transaction Form -->
+          <form v-if="portfolioTab === 'add'" @submit.prevent="saveTransaction" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Asset Tab *</label>
+                <div class="grid grid-cols-2 gap-1 h-9 bg-slate-950 border border-slate-700 rounded-lg p-1">
+                  <button type="button"
+                          @click="txForm.assetClass = 'STOCK'"
+                          class="rounded text-xs font-semibold transition"
+                          :class="txForm.assetClass === 'STOCK' ? 'bg-sky-500/25 text-sky-300 border border-sky-500/40' : 'text-slate-400 hover:text-white'">
+                    Stock
+                  </button>
+                  <button type="button"
+                          @click="txForm.assetClass = 'FUND'"
+                          class="rounded text-xs font-semibold transition"
+                          :class="txForm.assetClass === 'FUND' ? 'bg-violet-500/25 text-violet-300 border border-violet-500/40' : 'text-slate-400 hover:text-white'">
+                    Fund
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Ticker Symbol *</label>
+                <input v-model="txForm.symbol"
+                       list="portfolio-symbols-list"
+                       type="text"
+                       required
+                       placeholder="AAPL"
+                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono uppercase text-white focus:outline-none focus:border-sky-500" />
+                <datalist id="portfolio-symbols-list">
+                  <option v-for="s in [...stocks, ...funds]" :key="s.symbol" :value="s.symbol">{{ s.name }}</option>
+                </datalist>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Transaction Type *</label>
+                <div class="grid grid-cols-2 gap-1.5 h-9 bg-slate-950 border border-slate-700 rounded-lg p-1">
+                  <button type="button"
+                          @click="txForm.type = 'BUY'"
+                          class="rounded text-xs font-semibold transition"
+                          :class="txForm.type === 'BUY' ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-500/40' : 'text-slate-400 hover:text-white'">
+                    Buy
+                  </button>
+                  <button type="button"
+                          @click="txForm.type = 'SELL'; txForm.isClosedLot = false"
+                          class="rounded text-xs font-semibold transition"
+                          :class="txForm.type === 'SELL' ? 'bg-red-500/25 text-red-300 border border-red-500/40' : 'text-slate-400 hover:text-white'">
+                    Sell
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Shares (Qty) *</label>
+                <input v-model.number="txForm.shares"
+                       type="number"
+                       min="0.0001"
+                       step="any"
+                       required
+                       placeholder="10"
+                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {{ txForm.type === 'BUY' ? 'Buy Price ($)' : 'Sale Price ($)' }} *
+                  </label>
+                  <button type="button"
+                          @click="fillCurrentPriceForTx"
+                          class="text-[10px] text-sky-400 hover:text-sky-300 underline">
+                    Use Live Price
+                  </button>
+                </div>
+                <input v-model.number="txForm.price"
+                       type="number"
+                       min="0"
+                       step="any"
+                       required
+                       placeholder="245.00"
+                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                  {{ txForm.type === 'BUY' ? 'Date of Buying *' : 'Date of Sale *' }}
+                </label>
+                <input v-model="txForm.tradeDate"
+                       type="date"
+                       required
+                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Commission / Fees ($)</label>
+                <input v-model.number="txForm.commission"
+                       type="number"
+                       min="0"
+                       step="any"
+                       placeholder="0.00"
+                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+
+            <div v-if="txForm.type === 'BUY'" class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-3">
+              <label class="flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
+                <input type="checkbox" v-model="txForm.isClosedLot" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-0" />
+                <span>Already sold this lot? (Include Date of Sale &amp; Sale Price)</span>
+              </label>
+
+              <div v-if="txForm.isClosedLot" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Date of Sale *</label>
+                  <input v-model="txForm.saleDate"
+                         type="date"
+                         :required="txForm.isClosedLot"
+                         class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Sale Price per Share ($) *</label>
+                  <input v-model.number="txForm.salePrice"
+                         type="number"
+                         min="0"
+                         step="any"
+                         :required="txForm.isClosedLot"
+                         placeholder="275.00"
+                         class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Notes / Strategy Tag</label>
+              <input v-model="txForm.notes"
+                     type="text"
+                     maxlength="120"
+                     placeholder="e.g. Core position, DCA entry"
+                     class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+              <div class="text-xs text-slate-400 font-mono">
+                Total Value:
+                <span class="text-white font-semibold">{{ formatCurrency((Number(txForm.shares) || 0) * (Number(txForm.price) || 0) + (Number(txForm.commission) || 0)) }}</span>
+                <span class="text-sky-300/90 ml-1">({{ formatSek((Number(txForm.shares) || 0) * (Number(txForm.price) || 0) + (Number(txForm.commission) || 0)) }})</span>
+              </div>
+              <div class="flex gap-2">
+                <button type="button"
+                        @click="showImportModal = false"
+                        class="px-3.5 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800">
+                  Close
+                </button>
+                <button type="submit"
+                        class="px-4 py-2 rounded-lg text-xs font-semibold bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white shadow-lg shadow-sky-500/20">
+                  Save Transaction
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- TAB 2: Transactions & Lots Ledger -->
+          <div v-else-if="portfolioTab === 'ledger'" class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-slate-400">Filter:</span>
+                <select v-model="txFilterSymbol"
+                        class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none">
+                  <option value="ALL">All Tickers ({{ transactions.length }})</option>
+                  <option v-for="sym in allTxSymbols" :key="sym" :value="sym">{{ sym }}</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-3 text-xs font-mono">
+                <span class="text-slate-400">Realized P&amp;L:
+                  <strong :class="totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                    {{ formatSignedDual(totalRealizedPnl) }}
+                  </strong>
+                </span>
+                <button @click="downloadTransactionsCsv"
+                        class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px]">
+                  Export CSV
+                </button>
+                <button v-if="transactions.length"
+                        @click="clearAllTransactions"
+                        class="text-[11px] text-red-400/80 hover:text-red-300 underline">
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            <div v-if="!filteredTransactions.length" class="rounded-xl border border-dashed border-slate-700 p-8 text-center space-y-2">
+              <p class="text-sm font-medium text-slate-300">No transactions recorded yet</p>
+              <p class="text-xs text-slate-500">Add your buy/sell lots with purchase &amp; sale dates in the "+ Add Transaction" tab, or import a CSV.</p>
+              <button @click="portfolioTab = 'add'"
+                      class="mt-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30 hover:bg-sky-500/30">
+                + Add First Transaction
+              </button>
+            </div>
+
+            <div v-else class="overflow-x-auto rounded-xl border border-slate-800">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/90 text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th class="px-3 py-2.5">Symbol</th>
+                    <th class="px-3 py-2.5">Type</th>
+                    <th class="px-3 py-2.5">Buy Date</th>
+                    <th class="px-3 py-2.5">Sale Date</th>
+                    <th class="px-3 py-2.5 text-right">Shares</th>
+                    <th class="px-3 py-2.5 text-right">Buy / Price</th>
+                    <th class="px-3 py-2.5 text-right">Sale Price</th>
+                    <th class="px-3 py-2.5 text-right">P&amp;L</th>
+                    <th class="px-3 py-2.5">Notes</th>
+                    <th class="px-3 py-2.5 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80 bg-slate-900/50">
+                  <tr v-for="tx in filteredTransactions" :key="tx.id" class="hover:bg-slate-800/40">
+                    <td class="px-3 py-2.5 font-mono font-bold text-white">{{ tx.symbol }}</td>
+                    <td class="px-3 py-2.5">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold"
+                            :class="txBadgeClass(tx)">
+                        {{ tx.saleDate ? 'SOLD LOT' : tx.type }}
+                      </span>
+                    </td>
+                    <td class="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap">{{ tx.type === 'SELL' ? '—' : (tx.tradeDate || '—') }}</td>
+                    <td class="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap">{{ tx.type === 'SELL' ? (tx.tradeDate || '—') : (tx.saleDate || 'Open') }}</td>
+                    <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums">{{ tx.shares }}</td>
+                    <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums whitespace-nowrap">
+                      <div>{{ formatCurrency(tx.price) }}</div>
+                      <div class="text-[10px] text-slate-400">{{ formatSek(tx.price) }}</div>
+                    </td>
+                    <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums whitespace-nowrap">
+                      <template v-if="tx.salePrice">
+                        <div>{{ formatCurrency(tx.salePrice) }}</div>
+                        <div class="text-[10px] text-slate-400">{{ formatSek(tx.salePrice) }}</div>
+                      </template>
+                      <template v-else>—</template>
+                    </td>
+                    <td class="px-3 py-2.5 font-mono text-right tabular-nums whitespace-nowrap"
+                        :class="txPnl(tx) >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                      <template v-if="txPnl(tx) !== null">
+                        <div>{{ txPnl(tx) >= 0 ? '+' : '' }}{{ formatCurrency(txPnl(tx)) }}</div>
+                        <div class="text-[10px] opacity-85">{{ txPnl(tx) >= 0 ? '+' : '' }}{{ formatSek(txPnl(tx)) }}</div>
+                      </template>
+                      <template v-else>—</template>
+                    </td>
+                    <td class="px-3 py-2.5 text-slate-400 max-w-[140px] truncate" :title="tx.notes">{{ tx.notes || '—' }}</td>
+                    <td class="px-3 py-2.5 text-right">
+                      <button @click="deleteTransaction(tx.id)" class="text-slate-500 hover:text-red-400 px-1" title="Delete transaction">✕</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB 3: Import CSV / Bulk Tickers -->
+          <div v-else class="space-y-4">
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Import your own portfolio CSV (supports standard Symbol/Quantity/Date/Price columns or exported AegisQuant CSVs), or paste ticker symbols below.
+            </p>
+
+            <label class="block rounded-xl border border-dashed border-slate-600 hover:border-sky-400 bg-slate-950/60 p-4 text-center cursor-pointer transition">
+              <input type="file" accept=".csv,.txt" @change="handleCsvUpload" class="hidden" />
+              <span class="text-xs font-medium text-sky-300">Click to upload portfolio .CSV</span>
+              <span class="block text-[11px] text-slate-500 mt-1">Processed locally in your browser — never uploaded to a database</span>
+            </label>
+
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1.5">Or paste symbols for {{ activeAssetTab }} (comma or space separated)</label>
+              <textarea v-model="bulkTickersInput"
+                        rows="2"
+                        placeholder="AAPL, MSFT, NVDA"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              <button @click="loadSampleWatchlist"
+                      class="text-xs text-slate-400 hover:text-slate-200 underline">
+                Reset to Sample Watchlist
+              </button>
+              <div class="flex gap-2">
+                <button @click="showImportModal = false"
+                        class="px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800">
+                  Cancel
+                </button>
+                <button @click="applyBulkTickers"
+                        class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-white">
+                  Load Symbols
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Preferences (Zero API Key Setup Required) -->
+    <div v-if="showSettingsModal"
+         @click.self="showSettingsModal = false"
+         class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white">Terminal Preferences</h3>
+          <button @click="showSettingsModal = false" class="text-slate-400 hover:text-white text-sm">✕</button>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-1.5 text-xs">
+          <div class="font-semibold text-slate-200">Backend Market Feed Status</div>
+          <div class="flex items-center gap-2 text-slate-400">
+            <span class="w-2 h-2 rounded-full" :class="serverStatus.finnhubConfigured ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+            <span>{{ serverStatus.finnhubConfigured ? 'Connected — live stock quotes provided by server proxy (no API key needed).' : 'Server market API key is not configured yet.' }}</span>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-2">
+          <div class="text-xs font-semibold text-slate-200">USD → SEK Exchange Rate</div>
+          <p class="text-[11px] text-slate-400">
+            Synced automatically from the server FX endpoint when available; fallback rate below:
+          </p>
+          <input v-model.number="usdToSek"
+                 type="number"
+                 min="0.1"
+                 step="0.01"
+                 class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div v-if="!serverStatus.geminiConfigured" class="rounded-xl bg-slate-950/80 border border-slate-800 p-3.5 space-y-2">
+          <div class="text-xs font-semibold text-slate-200">Optional: Personal Gemini API Key</div>
+          <p class="text-[11px] text-slate-400">
+            The built-in quantitative Stock Analyst Agent works with zero setup. Optionally add your own Gemini key (stored only in your browser) for generative LLM responses.
+          </p>
+          <input v-model="geminiApiKey"
+                 type="password"
+                 placeholder="AIza... (Optional)"
+                 class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button @click="showSettingsModal = false"
+                  class="px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800">
+            Close
+          </button>
+          <button @click="saveSettingsAndSync"
+                  class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-white">
+            Save &amp; Refresh
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const { createApp, ref, computed, onMounted, onUnmounted, nextTick } = Vue;
+
+    // Generic public SVG logos (no private data)
+    const INLINE_LOGOS = {
+      AAPL: `<svg viewBox="0 0 24 24" class="w-7 h-7 fill-white"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1.01 2.96 1.08.08 2.16-.53 2.83-1.33z"/></svg>`,
+      MSFT: `<svg viewBox="0 0 24 24" class="w-6 h-6"><rect x="2" y="2" width="9" height="9" fill="#f25022"/><rect x="13" y="2" width="9" height="9" fill="#7fba00"/><rect x="2" y="13" width="9" height="9" fill="#00a4ef"/><rect x="13" y="13" width="9" height="9" fill="#ffb900"/></svg>`,
+      NVDA: `<svg viewBox="0 0 24 24" class="w-7 h-7" fill="none"><rect x="2" y="4" width="20" height="16" rx="3" fill="#76b900" fill-opacity="0.2" stroke="#76b900" stroke-width="1.6"/><path d="M6 12c2.5-3.5 6.5-3.5 9.5-.5 1.2 1.2 1.8 2.6 2.5 3.5-2.5 2-6.5 2-9-1-1-1.2-1.5-2-3-2z" stroke="#76b900" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="1.5" fill="#76b900"/></svg>`
+    };
+
+    const PUBLIC_SAMPLE_STOCKS = [
+      { symbol: 'AAPL', shares: 10, name: 'Apple Inc.', assetClass: 'STOCK' },
+      { symbol: 'MSFT', shares: 10, name: 'Microsoft Corporation', assetClass: 'STOCK' },
+      { symbol: 'NVDA', shares: 10, name: 'NVIDIA Corporation', assetClass: 'STOCK' }
+    ];
+
+    const PUBLIC_SAMPLE_FUNDS = [
+      { symbol: 'VOO', shares: 10, name: 'Vanguard S&P 500 ETF', assetClass: 'FUND' },
+      { symbol: 'QQQ', shares: 10, name: 'Invesco QQQ Trust', assetClass: 'FUND' }
+    ];
+
+    createApp({
+      setup() {
+        const activeAssetTab = ref('stocks');
+        const stocks = ref([]);
+        const funds = ref([]);
+        const activeHoldings = computed(() => activeAssetTab.value === 'funds' ? funds.value : stocks.value);
+        const isRefreshing = ref(false);
+        const lastUpdated = ref(null);
+        const pollIntervalSec = ref(120);
+        const countdownSec = ref(120);
+        const geminiApiKey = ref(localStorage.getItem('aq_pub_gemini_key') || '');
+        const usdToSek = ref(parseFloat(localStorage.getItem('aq_pub_usd_sek') || '10.85') || 10.85);
+        const fxSource = ref('fallback');
+        const serverStatus = ref({ finnhubConfigured: true, geminiConfigured: false });
+
+        const newTickerInput = ref('');
+        const bulkTickersInput = ref('');
+        const showImportModal = ref(false);
+        const portfolioTab = ref('add');
+        const txFilterSymbol = ref('ALL');
+        const transactions = ref([]);
+        const todayIso = () => new Date().toISOString().slice(0, 10);
+        const txForm = ref({
+          assetClass: 'STOCK',
+          symbol: 'AAPL',
+          type: 'BUY',
+          shares: 10,
+          price: '',
+          tradeDate: todayIso(),
+          isClosedLot: false,
+          saleDate: todayIso(),
+          salePrice: '',
+          commission: 0,
+          notes: ''
+        });
+        const showSettingsModal = ref(false);
+        const connectionNotice = ref('');
+        const hideNoticeBanner = ref(false);
+
+        const chatInput = ref('');
+        const isAnalystThinking = ref(false);
+        const chatContainer = ref(null);
+        const chatMessages = ref([
+          {
+            role: 'assistant',
+            text: 'Welcome to AegisQuant! Add any stock or fund ticker to view live quotes, opening-price movement, analyst consensus, and recent news. Ask me for a portfolio audit or risk breakdown anytime.'
+          }
+        ]);
+
+        const quickPrompts = [
+          'Audit my portfolio',
+          'Which holding is strongest?',
+          'Where is my biggest risk?',
+          'Summarize key news themes'
+        ];
+
+        let pollTimer = null;
+        const profileCache = JSON.parse(localStorage.getItem('aq_pub_profiles') || '{}');
+
+        // Formatting helpers
+        const formatCurrency = (val) => {
+          if (val === null || val === undefined || isNaN(val)) return '—';
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: 'USD',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          }).format(val);
+        };
+
+        const formatSek = (usdVal) => {
+          if (usdVal === null || usdVal === undefined || isNaN(usdVal)) return '—';
+          const sek = Number(usdVal) * (Number(usdToSek.value) || 10.85);
+          return `${new Intl.NumberFormat('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          }).format(sek)} SEK`;
+        };
+
+        const formatSignedDual = (usdVal) => {
+          if (usdVal === null || usdVal === undefined || isNaN(usdVal)) return '—';
+          const sign = usdVal >= 0 ? '+' : '-';
+          const abs = Math.abs(usdVal);
+          return `${sign}${formatCurrency(abs)} (${sign}${formatSek(abs)})`;
+        };
+
+        const timeAgoFromUnix = (unixSec) => {
+          if (!unixSec) return 'Recent';
+          const diff = Math.max(1, Math.floor(Date.now() / 1000) - unixSec);
+          if (diff < 60) return `${diff}s ago`;
+          if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+          if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+          return `${Math.floor(diff / 86400)}d ago`;
+        };
+
+        const getFallbackLogoSvg = (symbol) => {
+          if (INLINE_LOGOS[symbol]) return INLINE_LOGOS[symbol];
+          const colors = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#f472b6'];
+          const color = colors[symbol.charCodeAt(0) % colors.length];
+          return `<svg viewBox="0 0 36 36" class="w-8 h-8">
+            <rect width="36" height="36" rx="8" fill="${color}" fill-opacity="0.18"/>
+            <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="${color}" font-family="JetBrains Mono, monospace" font-weight="700" font-size="12">${symbol.slice(0, 4)}</text>
+          </svg>`;
+        };
+
+        // Price direction vs Today's Opening Price
+        const priceDirection = (stock) => {
+          const diff = (stock.currentPrice ?? 0) - (stock.openPrice ?? 0);
+          if (Math.abs(diff) < 0.005) return 'flat';
+          return diff > 0 ? 'up' : 'down';
+        };
+
+        const glowClass = (stock) => {
+          const dir = priceDirection(stock);
+          if (dir === 'up') return 'card-glow-up';
+          if (dir === 'down') return 'card-glow-down';
+          return 'card-glow-flat';
+        };
+
+        const arrowBadgeClass = (stock) => {
+          const dir = priceDirection(stock);
+          if (dir === 'up') return 'bg-emerald-500/15 border-emerald-500/40';
+          if (dir === 'down') return 'bg-red-500/15 border-red-500/40';
+          return 'bg-yellow-500/15 border-yellow-500/45';
+        };
+
+        const deltaTextClass = (stock) => {
+          const dir = priceDirection(stock);
+          if (dir === 'up') return 'text-emerald-400';
+          if (dir === 'down') return 'text-red-400';
+          return 'text-yellow-400';
+        };
+
+        const directionLabel = (stock) => {
+          const dir = priceDirection(stock);
+          if (dir === 'up') return 'Price increased since market open';
+          if (dir === 'down') return 'Price decreased since market open';
+          return 'Price is flat since market open';
+        };
+
+        const formatDelta = (stock) => {
+          const open = stock.openPrice || 0;
+          const cur = stock.currentPrice || 0;
+          const diff = cur - open;
+          if (Math.abs(diff) < 0.005 || open === 0) return '$0.00 (0.00%)';
+          const pct = (diff / open) * 100;
+          const sign = diff > 0 ? '+' : '-';
+          return `${sign}${formatCurrency(Math.abs(diff))} (${sign}${Math.abs(pct).toFixed(2)}%)`;
+        };
+
+        const formatDeltaSek = (stock) => {
+          const open = stock.openPrice || 0;
+          const cur = stock.currentPrice || 0;
+          const diff = cur - open;
+          if (Math.abs(diff) < 0.005 || open === 0) return '0.00 SEK';
+          const sign = diff > 0 ? '+' : '-';
+          return `${sign}${formatSek(Math.abs(diff))}`;
+        };
+
+        // Sparkline SVG math
+        const sparklineBounds = (stock) => {
+          const pts = [...(stock.sparkline || []), stock.openPrice].filter(n => typeof n === 'number' && !isNaN(n));
+          const min = Math.min(...pts);
+          const max = Math.max(...pts);
+          return { min, max, span: max - min || 1 };
+        };
+
+        const openLineY = (stock) => {
+          const { min, span } = sparklineBounds(stock);
+          const norm = (stock.openPrice - min) / span;
+          return (40 - norm * 36).toFixed(1);
+        };
+
+        const sparklinePoints = (stock) => {
+          const arr = stock.sparkline || [];
+          if (arr.length < 2) return '';
+          const { min, span } = sparklineBounds(stock);
+          return arr.map((val, idx) => {
+            const x = (idx / (arr.length - 1)) * 120;
+            const y = 40 - ((val - min) / span) * 36;
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join(' ');
+        };
+
+        const sparklineStroke = (stock) => {
+          const dir = priceDirection(stock);
+          if (dir === 'up') return '#10b981';
+          if (dir === 'down') return '#ef4444';
+          return '#eab308';
+        };
+
+        // Consensus Helpers
+        const consensusTotal = (stock) => {
+          const c = stock.consensus || { buy: 0, hold: 0, sell: 0 };
+          return (c.buy || 0) + (c.hold || 0) + (c.sell || 0);
+        };
+
+        const consensusPct = (stock, key) => {
+          const total = consensusTotal(stock);
+          if (!total) return 0;
+          return Math.round(((stock.consensus[key] || 0) / total) * 100);
+        };
+
+        const dominantConsensus = (stock) => {
+          const b = stock.consensus.buy || 0;
+          const h = stock.consensus.hold || 0;
+          const s = stock.consensus.sell || 0;
+          const total = b + h + s;
+          if (!total) return 'N/A';
+          if (b / total >= 0.65) return 'Strong Buy';
+          if (b >= h && b >= s) return 'Buy';
+          if (s > b && s >= h) return 'Sell';
+          return 'Hold';
+        };
+
+        const consensusBadgeClass = (stock) => {
+          const label = dominantConsensus(stock);
+          if (label.includes('Buy')) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+          if (label === 'Sell') return 'bg-red-500/15 text-red-300 border-red-500/35';
+          return 'bg-yellow-500/15 text-yellow-300 border-yellow-500/35';
+        };
+
+        // Backend Proxy API Calls (no client API keys required)
+        const fetchJson = async (url, opts = {}, timeoutMs = 10000) => {
+          const controller = new AbortController();
+          const id = setTimeout(() => controller.abort(), timeoutMs);
+          try {
+            const resp = await fetch(url, { ...opts, signal: controller.signal });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            return await resp.json();
+          } finally {
+            clearTimeout(id);
+          }
+        };
+
+        const fetchStockFromServer = async (symbol, existing) => {
+          const updated = { ...existing };
+          try {
+            const params = new URLSearchParams({ symbol });
+            if (existing.isin) params.set('isin', existing.isin);
+            if (existing.name) params.set('name', existing.name);
+            const data = await fetchJson(`/api/stock?${params.toString()}`);
+
+            if (data.live && data.quote) {
+              const q = data.quote;
+              const cur = Number(q.c);
+              const open = (typeof q.o === 'number' && q.o > 0) ? Number(q.o) : (typeof q.pc === 'number' && q.pc > 0 ? Number(q.pc) : cur);
+              updated.currentPrice = cur;
+              updated.openPrice = open;
+              const low = (typeof q.l === 'number' && q.l > 0) ? Number(q.l) : Math.min(open, cur);
+              const high = (typeof q.h === 'number' && q.h > 0) ? Number(q.h) : Math.max(open, cur);
+              const prev = Array.isArray(updated.sparkline) ? updated.sparkline : [];
+              updated.sparkline = prev.length >= 3 ? [...prev.slice(-19), cur] : [open, low, high, cur];
+              updated.source = 'live';
+            } else {
+              updated.source = 'demo';
+            }
+
+            if (data.consensus) {
+              updated.consensus = data.consensus;
+            }
+
+            if (Array.isArray(data.news) && data.news.length) {
+              updated.news = data.news.slice(0, 5).map(n => ({
+                title: n.title || 'Market Update',
+                publisher: n.publisher || 'Market Feed',
+                link: n.link || '#',
+                timeAgo: timeAgoFromUnix(n.datetime)
+              }));
+            }
+
+            if (data.profile && data.profile.name) {
+              profileCache[symbol] = data.profile;
+              try { localStorage.setItem('aq_pub_profiles', JSON.stringify(profileCache)); } catch {}
+              updated.name = data.profile.name;
+              if (data.profile.exchange) updated.exchange = data.profile.exchange.split(' ')[0];
+              if (data.profile.logo && !INLINE_LOGOS[symbol]) {
+                updated.logoUrl = data.profile.logo;
+                updated.logoFailed = false;
+              }
+            }
+          } catch {
+            updated.source = 'demo';
+          }
+          return updated;
+        };
+
+        const createBlankHolding = (symbol, shares = 10, extra = {}) => {
+          const isFund = extra.assetClass === 'FUND';
+          const cachedProf = profileCache[symbol];
+          return {
+            symbol,
+            name: extra.name || cachedProf?.name || symbol,
+            exchange: cachedProf?.exchange ? cachedProf.exchange.split(' ')[0] : (isFund ? 'FUND' : 'US'),
+            isin: extra.isin || '',
+            assetClass: extra.assetClass || 'STOCK',
+            shares: shares ?? 10,
+            currentPrice: extra.fallbackPrice || 0,
+            openPrice: extra.fallbackPrice || 0,
+            sparkline: [0, 0],
+            consensus: { buy: 0, hold: 0, sell: 0 },
+            news: Array.from({ length: 5 }, (_, i) => ({
+              title: `${symbol} — Loading market headlines #${i + 1}`,
+              publisher: 'Market Feed',
+              link: '#',
+              timeAgo: 'Pending'
+            })),
+            logoUrl: INLINE_LOGOS[symbol] ? null : (cachedProf?.logo || null),
+            logoFailed: false,
+            source: 'demo'
+          };
+        };
+
+        const savePortfolioMeta = () => {
+          localStorage.setItem('aq_pub_stocks', JSON.stringify(stocks.value.map(s => ({ symbol: s.symbol, shares: Number(s.shares) || 0, name: s.name, assetClass: 'STOCK' }))));
+          localStorage.setItem('aq_pub_funds', JSON.stringify(funds.value.map(f => ({ symbol: f.symbol, shares: Number(f.shares) || 0, name: f.name, assetClass: 'FUND' }))));
+        };
+
+        const saveTransactionsStorage = () => {
+          localStorage.setItem('aq_pub_transactions', JSON.stringify(transactions.value));
+        };
+
+        const stockTxCount = (symbol) => transactions.value.filter(t => t.symbol === symbol).length;
+
+        const positionStats = (stock) => {
+          const txs = transactions.value.filter(t => t.symbol === stock.symbol);
+          if (!txs.length) {
+            return { hasTx: false, netShares: Number(stock.shares) || 0, avgCost: 0, totalCost: 0, unrealizedGain: 0, unrealizedGainPct: 0, realizedGain: 0 };
+          }
+          let openShares = 0;
+          let openCost = 0;
+          let realizedGain = 0;
+
+          const ordered = [...txs].sort((a, b) => (a.tradeDate || '').localeCompare(b.tradeDate || ''));
+          for (const tx of ordered) {
+            const qty = Number(tx.shares) || 0;
+            const px = Number(tx.price) || 0;
+            const fee = Number(tx.commission) || 0;
+            if (tx.type === 'BUY') {
+              if (tx.saleDate && tx.salePrice !== '' && tx.salePrice !== null && !isNaN(Number(tx.salePrice))) {
+                realizedGain += (Number(tx.salePrice) - px) * qty - fee;
+              } else {
+                openShares += qty;
+                openCost += qty * px + fee;
+              }
+            } else if (tx.type === 'SELL') {
+              const avg = openShares > 0 ? openCost / openShares : 0;
+              const soldQty = Math.min(qty, openShares > 0 ? openShares : qty);
+              realizedGain += (px - avg) * qty - fee;
+              if (openShares > 0) {
+                openCost = Math.max(0, openCost - avg * soldQty);
+                openShares = Math.max(0, openShares - soldQty);
+              }
+            }
+          }
+
+          const avgCost = openShares > 0 ? openCost / openShares : 0;
+          const mktVal = openShares * (stock.currentPrice || 0);
+          const unrealizedGain = mktVal - openCost;
+          const unrealizedGainPct = openCost > 0 ? (unrealizedGain / openCost) * 100 : 0;
+
+          return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, unrealizedGain, unrealizedGainPct, realizedGain };
+        };
+
+        const syncSharesFromTransactions = () => {
+          const symbolsWithTx = new Set(transactions.value.map(t => t.symbol));
+          for (const sym of symbolsWithTx) {
+            const txSample = transactions.value.find(t => t.symbol === sym);
+            const isFund = txSample?.assetClass === 'FUND';
+            let s = stocks.value.find(item => item.symbol === sym) || funds.value.find(item => item.symbol === sym);
+            if (!s) {
+              const stats = positionStats({ symbol: sym, currentPrice: Number(txSample?.price) || 0 });
+              if (stats.netShares <= 0.000001) continue;
+              s = createBlankHolding(sym, stats.netShares, { assetClass: isFund ? 'FUND' : 'STOCK', fallbackPrice: Number(txSample?.price) || 0 });
+              if (isFund) funds.value.push(s);
+              else stocks.value.push(s);
+            } else {
+              const stats = positionStats(s);
+              s.shares = Number(stats.netShares.toFixed(6));
+            }
+          }
+          savePortfolioMeta();
+        };
+
+        const openPortfolioModal = (symbol = null, tab = 'add') => {
+          portfolioTab.value = tab;
+          txForm.value.assetClass = activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK';
+          if (symbol) {
+            txForm.value.symbol = symbol;
+            txFilterSymbol.value = symbol;
+            const found = activeHoldings.value.find(s => s.symbol === symbol) || stocks.value.find(s => s.symbol === symbol) || funds.value.find(s => s.symbol === symbol);
+            if (found) {
+              txForm.value.assetClass = found.assetClass || txForm.value.assetClass;
+              if (found.currentPrice) txForm.value.price = Number(found.currentPrice.toFixed(2));
+            }
+          } else {
+            txFilterSymbol.value = 'ALL';
+            const first = activeHoldings.value[0];
+            if (first && !txForm.value.price) {
+              txForm.value.symbol = first.symbol;
+              if (first.currentPrice) txForm.value.price = Number(first.currentPrice.toFixed(2));
+            }
+          }
+          showImportModal.value = true;
+        };
+
+        const fillCurrentPriceForTx = () => {
+          const sym = (txForm.value.symbol || '').trim().toUpperCase();
+          const found = stocks.value.find(s => s.symbol === sym) || funds.value.find(s => s.symbol === sym);
+          if (found && found.currentPrice) {
+            txForm.value.price = Number(found.currentPrice.toFixed(2));
+          }
+        };
+
+        const saveTransaction = async () => {
+          const sym = (txForm.value.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+          if (!sym) return;
+          const qty = Number(txForm.value.shares) || 0;
+          const px = Number(txForm.value.price) || 0;
+          if (qty <= 0) return;
+
+          const assetClass = txForm.value.assetClass || (activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK');
+          const entry = {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            assetClass,
+            symbol: sym,
+            type: txForm.value.type,
+            shares: qty,
+            price: px,
+            tradeDate: txForm.value.tradeDate || todayIso(),
+            saleDate: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? (txForm.value.saleDate || todayIso()) : '',
+            salePrice: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? (Number(txForm.value.salePrice) || 0) : null,
+            commission: Number(txForm.value.commission) || 0,
+            notes: (txForm.value.notes || '').trim()
+          };
+
+          transactions.value.unshift(entry);
+          saveTransactionsStorage();
+          const isNewSymbol = !stocks.value.some(s => s.symbol === sym) && !funds.value.some(f => f.symbol === sym);
+          syncSharesFromTransactions();
+          if (isNewSymbol) await refreshAll();
+
+          txForm.value.notes = '';
+          txForm.value.isClosedLot = false;
+          txForm.value.salePrice = '';
+          portfolioTab.value = 'ledger';
+        };
+
+        const deleteTransaction = (id) => {
+          transactions.value = transactions.value.filter(t => t.id !== id);
+          saveTransactionsStorage();
+          syncSharesFromTransactions();
+        };
+
+        const clearAllTransactions = () => {
+          transactions.value = [];
+          saveTransactionsStorage();
+        };
+
+        const allTxSymbols = computed(() => [...new Set(transactions.value.map(t => t.symbol))]);
+        const filteredTransactions = computed(() => {
+          if (txFilterSymbol.value === 'ALL') return transactions.value;
+          return transactions.value.filter(t => t.symbol === txFilterSymbol.value);
+        });
+
+        const txPnl = (tx) => {
+          if (tx.type === 'BUY' && tx.saleDate && tx.salePrice !== null && tx.salePrice !== '') {
+            return (Number(tx.salePrice) - Number(tx.price)) * Number(tx.shares) - (Number(tx.commission) || 0);
+          }
+          const stock = stocks.value.find(s => s.symbol === tx.symbol) || funds.value.find(s => s.symbol === tx.symbol);
+          if (tx.type === 'BUY' && stock && !tx.saleDate && stock.currentPrice > 0) {
+            return (stock.currentPrice - Number(tx.price)) * Number(tx.shares) - (Number(tx.commission) || 0);
+          }
+          return null;
+        };
+
+        const txBadgeClass = (tx) => {
+          if (tx.saleDate) return 'bg-violet-500/20 text-violet-300 border border-violet-500/35';
+          if (tx.type === 'BUY') return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35';
+          return 'bg-red-500/20 text-red-300 border border-red-500/35';
+        };
+
+        const totalRealizedPnl = computed(() => {
+          return [...stocks.value, ...funds.value].reduce((acc, s) => acc + positionStats(s).realizedGain, 0);
+        });
+
+        const downloadTransactionsCsv = () => {
+          const cols = ['Date','AssetClass','Symbol','Type','Shares','PriceUSD','CommissionUSD','SaleDate','SalePriceUSD','Notes'];
+          const esc = (v) => {
+            const s = String(v ?? '');
+            return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+          };
+          const rows = [cols.join(',')];
+          for (const tx of transactions.value) {
+            rows.push([
+              tx.tradeDate || todayIso(),
+              tx.assetClass || 'STOCK',
+              tx.symbol,
+              tx.type || 'BUY',
+              tx.shares,
+              tx.price,
+              tx.commission || 0,
+              tx.saleDate || '',
+              tx.salePrice ?? '',
+              tx.notes || ''
+            ].map(esc).join(','));
+          }
+          const blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'my_portfolio_transactions.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        };
+
+        const refreshAll = async () => {
+          if (isRefreshing.value) return;
+          isRefreshing.value = true;
+          try {
+            try {
+              const health = await fetchJson('/health');
+              serverStatus.value = health;
+            } catch {
+              serverStatus.value = { finnhubConfigured: false, geminiConfigured: false };
+            }
+
+            try {
+              const fx = await fetchJson('/api/fx');
+              if (typeof fx.rate === 'number' && fx.rate > 0) {
+                usdToSek.value = fx.rate;
+                fxSource.value = fx.source || 'fallback';
+                localStorage.setItem('aq_pub_usd_sek', String(fx.rate));
+              }
+            } catch {
+              fxSource.value = 'fallback';
+            }
+
+            const [stockResults, fundResults] = await Promise.all([
+              Promise.all(stocks.value.map(s => fetchStockFromServer(s.symbol, s))),
+              Promise.all(funds.value.map(f => fetchStockFromServer(f.symbol, f)))
+            ]);
+            stocks.value = stockResults;
+            funds.value = fundResults;
+            lastUpdated.value = new Date();
+
+            const combined = [...stockResults, ...fundResults];
+            const liveCount = combined.filter(r => r.source === 'live').length;
+            if (!combined.length || liveCount > 0) {
+              connectionNotice.value = '';
+            } else if (!serverStatus.value.finnhubConfigured) {
+              connectionNotice.value = 'The hosting server does not have FINNHUB_API_KEY configured yet. Set it in server environment variables to enable live market quotes.';
+            } else {
+              connectionNotice.value = 'Live quotes temporarily unavailable from upstream API. Please try refreshing again shortly.';
+            }
+          } finally {
+            isRefreshing.value = false;
+            countdownSec.value = pollIntervalSec.value;
+          }
+        };
+
+        const addTicker = async () => {
+          const sym = newTickerInput.value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
+          if (!sym) return;
+          const isFund = activeAssetTab.value === 'funds';
+          const targetList = isFund ? funds : stocks;
+          if (!targetList.value.some(s => s.symbol === sym)) {
+            targetList.value.push(createBlankHolding(sym, 10, { assetClass: isFund ? 'FUND' : 'STOCK' }));
+            savePortfolioMeta();
+            await refreshAll();
+          }
+          newTickerInput.value = '';
+        };
+
+        const removeTicker = (symbol) => {
+          if (activeAssetTab.value === 'funds') {
+            funds.value = funds.value.filter(s => s.symbol !== symbol);
+          } else {
+            stocks.value = stocks.value.filter(s => s.symbol !== symbol);
+          }
+          savePortfolioMeta();
+        };
+
+        const clearActiveTab = () => {
+          if (activeAssetTab.value === 'funds') funds.value = [];
+          else stocks.value = [];
+          savePortfolioMeta();
+        };
+
+        const loadSampleWatchlist = () => {
+          if (activeAssetTab.value === 'funds') {
+            funds.value = PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          } else {
+            stocks.value = PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          }
+          savePortfolioMeta();
+          showImportModal.value = false;
+          refreshAll();
+        };
+
+        const applyBulkTickers = () => {
+          const parsed = bulkTickersInput.value
+            .toUpperCase()
+            .split(/[\s,;]+/)
+            .map(t => t.replace(/[^A-Z0-9.\-]/g, ''))
+            .filter(Boolean);
+          const unique = [...new Set(parsed)];
+          if (!unique.length) return;
+          const isFund = activeAssetTab.value === 'funds';
+          const targetList = isFund ? funds : stocks;
+          targetList.value = unique.map(sym => {
+            const existing = targetList.value.find(s => s.symbol === sym);
+            return existing || createBlankHolding(sym, 10, { assetClass: isFund ? 'FUND' : 'STOCK' });
+          });
+          savePortfolioMeta();
+          showImportModal.value = false;
+          refreshAll();
+        };
+
+        const parseCsvDate = (raw) => {
+          const s = (raw || '').trim();
+          if (!s) return todayIso();
+          if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+          if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+          const d = new Date(s);
+          return isNaN(d.getTime()) ? todayIso() : d.toISOString().slice(0, 10);
+        };
+
+        const handleCsvUpload = (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const text = String(reader.result || '');
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            if (!lines.length) return;
+            const headers = lines[0].split(',').map(h => h.replace(/"/g, '').trim().toLowerCase());
+            const symIdx = headers.findIndex(h => h === 'symbol' || h === 'ticker');
+            const clsIdx = headers.findIndex(h => h === 'assetclass');
+            const typeIdx = headers.findIndex(h => h === 'type');
+            const qtyIdx = headers.findIndex(h => h === 'quantity' || h === 'shares');
+            const dateIdx = headers.findIndex(h => h === 'trade date' || h === 'buy date' || h === 'date');
+            const saleDateIdx = headers.findIndex(h => h === 'saledate' || h === 'sale date');
+            const priceIdx = headers.findIndex(h => h === 'priceusd' || h === 'purchase price' || h === 'cost basis' || h === 'price');
+            const salePriceIdx = headers.findIndex(h => h === 'salepriceusd' || h === 'sale price');
+            const feeIdx = headers.findIndex(h => h === 'commissionusd' || h === 'commission' || h === 'fee');
+            const noteIdx = headers.findIndex(h => h === 'comment' || h === 'notes' || h === 'note');
+
+            const importedTxs = [];
+            const importedSyms = [];
+            for (let i = (symIdx >= 0 ? 1 : 0); i < lines.length; i++) {
+              const cols = lines[i].split(',').map(c => c.replace(/"/g, '').trim());
+              const sym = (symIdx >= 0 ? cols[symIdx] : cols[0] || '').toUpperCase();
+              if (!sym || !/^[A-Z0-9.\-]{1,12}$/.test(sym)) continue;
+              const qty = qtyIdx >= 0 ? parseFloat(cols[qtyIdx]) : 10;
+              const validQty = isNaN(qty) ? 10 : qty;
+              const assetClass = clsIdx >= 0 && cols[clsIdx].toUpperCase() === 'FUND' ? 'FUND' : (activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK');
+              importedSyms.push({ symbol: sym, shares: validQty, assetClass });
+
+              const px = priceIdx >= 0 ? parseFloat(cols[priceIdx]) : NaN;
+              if (!isNaN(px) && px > 0) {
+                const salePx = salePriceIdx >= 0 ? parseFloat(cols[salePriceIdx]) : NaN;
+                importedTxs.push({
+                  id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+                  assetClass,
+                  symbol: sym,
+                  type: typeIdx >= 0 && cols[typeIdx].toUpperCase() === 'SELL' ? 'SELL' : 'BUY',
+                  shares: validQty,
+                  price: px,
+                  tradeDate: dateIdx >= 0 ? parseCsvDate(cols[dateIdx]) : todayIso(),
+                  saleDate: saleDateIdx >= 0 && cols[saleDateIdx] ? parseCsvDate(cols[saleDateIdx]) : '',
+                  salePrice: !isNaN(salePx) ? salePx : null,
+                  commission: feeIdx >= 0 && !isNaN(parseFloat(cols[feeIdx])) ? parseFloat(cols[feeIdx]) : 0,
+                  notes: noteIdx >= 0 ? (cols[noteIdx] || '') : 'CSV Import'
+                });
+              }
+            }
+
+            if (importedTxs.length) {
+              transactions.value = [...importedTxs, ...transactions.value];
+              saveTransactionsStorage();
+              syncSharesFromTransactions();
+              showImportModal.value = false;
+              refreshAll();
+            } else if (importedSyms.length) {
+              const targetList = activeAssetTab.value === 'funds' ? funds : stocks;
+              const unique = [...new Set(importedSyms.map(x => x.symbol))];
+              targetList.value = unique.map(sym => {
+                const totalQty = importedSyms.filter(x => x.symbol === sym).reduce((a, b) => a + b.shares, 0);
+                return createBlankHolding(sym, totalQty, { assetClass: activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK' });
+              });
+              savePortfolioMeta();
+              showImportModal.value = false;
+              refreshAll();
+            }
+          };
+          reader.readAsText(file);
+        };
+
+        const saveSettingsAndSync = () => {
+          localStorage.setItem('aq_pub_gemini_key', geminiApiKey.value);
+          localStorage.setItem('aq_pub_usd_sek', String(Number(usdToSek.value) || 10.85));
+          showSettingsModal.value = false;
+          refreshAll();
+        };
+
+        // Portfolio Summary & Risk
+        const portfolioSummary = computed(() => {
+          let totalValue = 0;
+          let totalOpenValue = 0;
+          let totalUnrealized = 0;
+          let hasCostBasis = false;
+          let sumBuy = 0, sumHold = 0, sumSell = 0;
+
+          for (const s of activeHoldings.value) {
+            const qty = Number(s.shares) || 0;
+            totalValue += qty * (s.currentPrice || 0);
+            totalOpenValue += qty * (s.openPrice || 0);
+            const stats = positionStats(s);
+            if (stats.hasTx) {
+              hasCostBasis = true;
+              totalUnrealized += stats.unrealizedGain;
+            }
+            sumBuy += s.consensus?.buy || 0;
+            sumHold += s.consensus?.hold || 0;
+            sumSell += s.consensus?.sell || 0;
+          }
+
+          const dayDelta = totalValue - totalOpenValue;
+          const dayDeltaPct = totalOpenValue > 0 ? (dayDelta / totalOpenValue) * 100 : 0;
+          const totalRatings = sumBuy + sumHold + sumSell || 1;
+          const avgBuyPct = (sumBuy / totalRatings) * 100;
+          const avgHoldPct = (sumHold / totalRatings) * 100;
+          const avgSellPct = (sumSell / totalRatings) * 100;
+
+          let consensusLabel = 'Moderate Buy';
+          let consensusColor = 'text-emerald-400';
+          if (!activeHoldings.value.length || (sumBuy + sumHold + sumSell) === 0) {
+            consensusLabel = '—';
+            consensusColor = 'text-slate-400';
+          } else if (avgBuyPct >= 65) { consensusLabel = 'Strong Buy'; consensusColor = 'text-emerald-400'; }
+          else if (avgSellPct > avgBuyPct) { consensusLabel = 'Bearish / Trim'; consensusColor = 'text-red-400'; }
+          else if (avgHoldPct > avgBuyPct) { consensusLabel = 'Neutral Hold'; consensusColor = 'text-yellow-400'; }
+
+          return { totalValue, dayDelta, dayDeltaPct, totalUnrealized, hasCostBasis, avgBuyPct, avgHoldPct, avgSellPct, consensusLabel, consensusColor };
+        });
+
+        const dataStatusLabel = computed(() => {
+          const list = activeHoldings.value;
+          const live = list.filter(s => s.source === 'live').length;
+          if (!list.length) return 'IDLE';
+          if (live === list.length) return 'LIVE SERVER REST';
+          if (live > 0) return `PARTIAL LIVE (${live}/${list.length})`;
+          return 'STANDBY';
+        });
+
+        const dataStatusBadgeClass = computed(() => {
+          const list = activeHoldings.value;
+          const live = list.filter(s => s.source === 'live').length;
+          if (live === list.length && live > 0) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+          if (live > 0) return 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+          return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+        });
+
+        const dataStatusDotClass = computed(() => {
+          const list = activeHoldings.value;
+          const live = list.filter(s => s.source === 'live').length;
+          if (live === list.length && live > 0) return 'bg-emerald-400 animate-pulse';
+          if (live > 0) return 'bg-sky-400';
+          return 'bg-amber-400';
+        });
+
+        const lastUpdatedText = computed(() => {
+          if (!lastUpdated.value) return 'Initializing...';
+          return lastUpdated.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        });
+
+        const portfolioRisk = computed(() => {
+          const list = activeHoldings.value;
+          if (!list.length) return { score: 0, maxWeightPct: 0, topHolding: '—' };
+          const total = portfolioSummary.value.totalValue || 1;
+          let maxW = 0;
+          let topHolding = list[0]?.symbol || '—';
+          for (const s of list) {
+            const w = ((Number(s.shares) || 0) * s.currentPrice) / total;
+            if (w > maxW) { maxW = w; topHolding = s.symbol; }
+          }
+          const score = Math.min(10, Math.max(3, Math.round(maxW * 10 + (list.length < 6 ? 3 : 1))));
+          return { score, maxWeightPct: Math.round(maxW * 100), topHolding };
+        });
+
+        const analystInsights = computed(() => {
+          const listItems = activeHoldings.value;
+          if (!listItems.length) return [];
+          const list = [];
+          const sortedByPerf = [...listItems].sort((a, b) => {
+            const pa = (a.currentPrice - a.openPrice) / (a.openPrice || 1);
+            const pb = (b.currentPrice - b.openPrice) / (b.openPrice || 1);
+            return pb - pa;
+          });
+          const leader = sortedByPerf[0];
+          const laggard = sortedByPerf[sortedByPerf.length - 1];
+
+          if (leader) {
+            list.push({
+              type: 'bullish',
+              badge: '▲',
+              title: `Intraday Leader: ${leader.symbol}`,
+              body: `${leader.symbol} is leading your ${activeAssetTab.value} (${formatDelta(leader)}) with ${consensusPct(leader, 'buy')}% Buy consensus.`
+            });
+          }
+
+          if (laggard && priceDirection(laggard) === 'down') {
+            list.push({
+              type: 'warning',
+              badge: '▼',
+              title: `Weakness Watch: ${laggard.symbol}`,
+              body: `${laggard.symbol} is trading below today's open (${formatDelta(laggard)}). Consensus shows ${consensusPct(laggard, 'sell')}% Sell vs ${consensusPct(laggard, 'buy')}% Buy.`
+            });
+          }
+
+          list.push({
+            type: 'info',
+            badge: '◆',
+            title: `Concentration Alert (${portfolioRisk.value.maxWeightPct}% in ${portfolioRisk.value.topHolding})`,
+            body: `Your top position accounts for ${portfolioRisk.value.maxWeightPct}% of total ${activeAssetTab.value} value across ${listItems.length} holdings.`
+          });
+
+          return list;
+        });
+
+        const insightCardClass = (type) => {
+          if (type === 'bullish') return 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300';
+          if (type === 'warning') return 'bg-red-500/10 border-red-500/30 text-red-300';
+          return 'bg-sky-500/10 border-sky-500/30 text-sky-300';
+        };
+
+        const scrollChat = async () => {
+          await nextTick();
+          if (chatContainer.value) {
+            chatContainer.value.scrollTop = chatContainer.value.scrollHeight;
+          }
+        };
+
+        const runLocalAnalyst = (question) => {
+          const list = activeHoldings.value;
+          if (!list.length) return 'Add at least one stock or fund first so I can analyze your portfolio.';
+          const q = question.toLowerCase();
+          const total = portfolioSummary.value.totalValue || 1;
+          const ranked = [...list].sort((a, b) => consensusPct(b, 'buy') - consensusPct(a, 'buy'));
+
+          const mentioned = [...stocks.value, ...funds.value].find(s => q.includes(s.symbol.toLowerCase()) || q.includes(s.name.split(' ')[0].toLowerCase()));
+          if (mentioned) {
+            const weight = (((Number(mentioned.shares) || 0) * mentioned.currentPrice) / total * 100).toFixed(1);
+            const stats = positionStats(mentioned);
+            const basisLine = stats.hasTx
+              ? `\n• Cost Basis: ${formatCurrency(stats.avgCost)} (${formatSek(stats.avgCost)}) avg (${formatSignedDual(stats.unrealizedGain)} unrealized, ${formatSignedDual(stats.realizedGain)} realized)`
+              : '';
+            return `${mentioned.symbol} (${mentioned.name}): Currently ${formatCurrency(mentioned.currentPrice)} (${formatSek(mentioned.currentPrice)}) vs open ${formatCurrency(mentioned.openPrice)} (${formatDelta(mentioned)} / ${formatDeltaSek(mentioned)}).\n• Portfolio weight: ${weight}%${basisLine}\n• Consensus: ${dominantConsensus(mentioned)} (${consensusPct(mentioned, 'buy')}% Buy / ${consensusPct(mentioned, 'hold')}% Hold / ${consensusPct(mentioned, 'sell')}% Sell).\n• Latest catalyst: "${mentioned.news[0]?.title || 'N/A'}"`;
+          }
+
+          if (q.includes('news') || q.includes('headline')) {
+            return list.map(s => `• ${s.symbol}: ${s.news[0]?.title || 'No headline'}`).join('\n');
+          }
+
+          if (q.includes('risk') || q.includes('diversif')) {
+            return `Portfolio Risk Score (${activeAssetTab.value}): ${portfolioRisk.value.score}/10.\nYour largest weight is ${portfolioRisk.value.topHolding} at ${portfolioRisk.value.maxWeightPct}%. Consider keeping any single position below 25% and balancing concentrated bets with broad index ETFs.`;
+          }
+
+          if (q.includes('strong') || q.includes('best') || q.includes('buy')) {
+            const top = ranked[0];
+            return `Highest conviction holding in ${activeAssetTab.value} by consensus is ${top.symbol} (${consensusPct(top, 'buy')}% Buy, ${top.consensus.buy} Buy / ${top.consensus.hold} Hold / ${top.consensus.sell} Sell), trading at ${formatCurrency(top.currentPrice)} (${formatSek(top.currentPrice)}) (${formatDelta(top)} vs open).`;
+          }
+
+          const movers = list.map(s => `${s.symbol}: ${formatDelta(s)} / ${formatDeltaSek(s)} [${dominantConsensus(s)}]`).join('\n');
+          return `${activeAssetTab.value === 'funds' ? 'Funds' : 'Stocks'} Audit (${formatCurrency(total)} / ${formatSek(total)}, ${portfolioSummary.value.dayDelta >= 0 ? '+' : ''}${portfolioSummary.value.dayDeltaPct.toFixed(2)}% vs open):\n${movers}\n\nActionable takeaway: Consensus is ${portfolioSummary.value.consensusLabel} overall (${portfolioSummary.value.avgBuyPct.toFixed(0)}% Buy). Monitor concentration in ${portfolioRisk.value.topHolding} (${portfolioRisk.value.maxWeightPct}%).`;
+        };
+
+        const askAnalyst = async (promptText) => {
+          const text = promptText.trim();
+          if (!text || isAnalystThinking.value) return;
+          chatMessages.value.push({ role: 'user', text });
+          chatInput.value = '';
+          isAnalystThinking.value = true;
+          await scrollChat();
+
+          try {
+            const snapshot = activeHoldings.value.map(s => {
+              const stats = positionStats(s);
+              return {
+                symbol: s.symbol,
+                shares: s.shares,
+                currentPrice: s.currentPrice,
+                openPrice: s.openPrice,
+                avgCostBasis: stats.hasTx ? Number(stats.avgCost.toFixed(2)) : null,
+                unrealizedGain: stats.hasTx ? Number(stats.unrealizedGain.toFixed(2)) : null,
+                consensus: s.consensus,
+                headlines: s.news.slice(0, 3).map(n => n.title)
+              };
+            });
+
+            // 1) Try server-side AI endpoint first (no visitor key needed if configured on server)
+            try {
+              const serverRes = await fetchJson('/api/analyst', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: text, portfolio: snapshot, usdToSek: usdToSek.value })
+              }, 15000);
+              if (serverRes && !serverRes.fallback && serverRes.reply) {
+                chatMessages.value.push({ role: 'assistant', text: serverRes.reply });
+                return;
+              }
+            } catch {
+              // fall through to optional visitor key or built-in engine
+            }
+
+            // 2) Optional visitor-provided Gemini key
+            if (geminiApiKey.value.trim()) {
+              const res = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey.value.trim())}`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    contents: [{
+                      parts: [{
+                        text: `You are a concise Stock Analyst Agent advising on this portfolio JSON (USD values, USD->SEK=${usdToSek.value}):\n${JSON.stringify(snapshot)}\n\nUser question: ${text}\nGive clear, structured advice in USD and SEK.`
+                      }]
+                    }]
+                  })
+                }
+              );
+              if (res.ok) {
+                const data = await res.json();
+                const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (reply) {
+                  chatMessages.value.push({ role: 'assistant', text: reply });
+                  return;
+                }
+              }
+            }
+
+            // 3) Built-in quantitative & news analyst engine
+            await new Promise(r => setTimeout(r, 250));
+            chatMessages.value.push({ role: 'assistant', text: runLocalAnalyst(text) });
+          } catch {
+            chatMessages.value.push({ role: 'assistant', text: runLocalAnalyst(text) });
+          } finally {
+            isAnalystThinking.value = false;
+            await scrollChat();
+          }
+        };
+
+        const submitChat = () => askAnalyst(chatInput.value);
+        const generatePortfolioBriefing = () => askAnalyst('Audit my portfolio');
+
+        const resetPollingTimer = () => {
+          if (pollTimer) clearInterval(pollTimer);
+          countdownSec.value = pollIntervalSec.value;
+          if (pollIntervalSec.value > 0) {
+            pollTimer = setInterval(() => {
+              if (countdownSec.value <= 1) refreshAll();
+              else countdownSec.value -= 1;
+            }, 1000);
+          }
+        };
+
+        onMounted(() => {
+          try {
+            const savedTx = JSON.parse(localStorage.getItem('aq_pub_transactions') || '[]');
+            if (Array.isArray(savedTx)) transactions.value = savedTx;
+          } catch {
+            transactions.value = [];
+          }
+
+          try {
+            const savedStocks = JSON.parse(localStorage.getItem('aq_pub_stocks') || 'null');
+            stocks.value = Array.isArray(savedStocks)
+              ? savedStocks.map(item => createBlankHolding(item.symbol, item.shares, item))
+              : PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          } catch {
+            stocks.value = PUBLIC_SAMPLE_STOCKS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          }
+
+          try {
+            const savedFunds = JSON.parse(localStorage.getItem('aq_pub_funds') || 'null');
+            funds.value = Array.isArray(savedFunds)
+              ? savedFunds.map(item => createBlankHolding(item.symbol, item.shares, item))
+              : PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          } catch {
+            funds.value = PUBLIC_SAMPLE_FUNDS.map(item => createBlankHolding(item.symbol, item.shares, item));
+          }
+
+          if (transactions.value.length) syncSharesFromTransactions();
+          refreshAll();
+          resetPollingTimer();
+        });
+
+        onUnmounted(() => {
+          if (pollTimer) clearInterval(pollTimer);
+        });
+
+        return {
+          activeAssetTab,
+          stocks,
+          funds,
+          activeHoldings,
+          isRefreshing,
+          lastUpdatedText,
+          pollIntervalSec,
+          countdownSec,
+          geminiApiKey,
+          usdToSek,
+          fxSource,
+          serverStatus,
+          newTickerInput,
+          bulkTickersInput,
+          showImportModal,
+          portfolioTab,
+          txFilterSymbol,
+          transactions,
+          txForm,
+          allTxSymbols,
+          filteredTransactions,
+          totalRealizedPnl,
+          stockTxCount,
+          openPortfolioModal,
+          fillCurrentPriceForTx,
+          saveTransaction,
+          deleteTransaction,
+          clearAllTransactions,
+          txPnl,
+          txBadgeClass,
+          downloadTransactionsCsv,
+          showSettingsModal,
+          connectionNotice,
+          hideNoticeBanner,
+          chatInput,
+          isAnalystThinking,
+          chatContainer,
+          chatMessages,
+          quickPrompts,
+          portfolioSummary,
+          portfolioRisk,
+          analystInsights,
+          dataStatusLabel,
+          dataStatusBadgeClass,
+          dataStatusDotClass,
+          formatCurrency,
+          formatSek,
+          formatSignedDual,
+          getFallbackLogoSvg,
+          priceDirection,
+          glowClass,
+          arrowBadgeClass,
+          deltaTextClass,
+          directionLabel,
+          formatDelta,
+          formatDeltaSek,
+          openLineY,
+          sparklinePoints,
+          sparklineStroke,
+          consensusPct,
+          dominantConsensus,
+          consensusBadgeClass,
+          insightCardClass,
+          refreshAll,
+          addTicker,
+          removeTicker,
+          clearActiveTab,
+          loadSampleWatchlist,
+          savePortfolioMeta,
+          applyBulkTickers,
+          handleCsvUpload,
+          saveSettingsAndSync,
+          resetPollingTimer,
+          askAnalyst,
+          submitChat,
+          generatePortfolioBriefing
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: aegisquant-portfolio
+    runtime: python
+    buildCommand: ""
+    startCommand: python3 server.py
+    healthCheckPath: /health
+    envVars:
+      - key: FINNHUB_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEFAULT_USD_SEK
+        value: "10.85"
