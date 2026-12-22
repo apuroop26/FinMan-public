@@ -135,7 +135,7 @@ class LocalDevHandler(BaseHTTPRequestHandler):
             _shared.write_json_response(self, 200, _shared.get_stock_bundle(symbol, isin=isin, query_name=name))
             return
 
-        if path in ("/", "/index.html"):
+        if path in ("/", "/index.html", "/login"):
             index_file = PUBLIC_DIR / "index.html"
             if not index_file.exists():
                 _shared.write_json_response(self, 404, {"error": "Frontend not found"})

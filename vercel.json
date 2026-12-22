@@ -5,6 +5,10 @@
     {
       "source": "/health",
       "destination": "/api/health"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
     }
   ],
   "functions": {

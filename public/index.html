@@ -163,21 +163,8 @@
 <body class="antialiased selection:bg-sky-500/30 selection:text-sky-200">
   <div id="app" v-cloak class="min-h-screen flex flex-col">
 
-    <!-- Loading Auth Session -->
-    <div v-if="!authReady" class="flex-1 flex items-center justify-center p-6">
-      <div class="text-center space-y-3">
-        <div class="w-11 h-11 mx-auto rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center animate-pulse">
-          <svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 3v18h18" />
-            <path d="m19 9-5 5-4-4-3 3" />
-          </svg>
-        </div>
-        <p class="text-xs font-mono text-slate-400">Connecting to FinMan secure session...</p>
-      </div>
-    </div>
-
     <!-- Dedicated Login / Create Account Page -->
-    <div v-else-if="!currentUser" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div v-if="!currentUser" class="flex-1 flex items-center justify-center p-4 sm:p-6">
       <div class="w-full max-w-md rounded-2xl glass-card border border-slate-700/80 shadow-2xl p-6 sm:p-8 space-y-6">
         <div class="flex items-center gap-3">
           <div class="h-11 w-11 rounded-xl bg-gradient-to-br from-sky-500/20 via-indigo-500/20 to-emerald-500/20 border border-sky-400/30 flex items-center justify-center shadow-lg shadow-sky-500/10">
@@ -208,7 +195,13 @@
           </button>
         </div>
 
-        <div v-if="!authConfigured"
+        <div v-if="!authReady"
+             class="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          <span>Checking saved session &amp; connecting to FinMan Auth...</span>
+        </div>
+
+        <div v-else-if="!authConfigured"
              class="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed">
           Supabase Auth is not configured on this server yet. Add <code class="text-amber-100">SUPABASE_URL</code> and <code class="text-amber-100">SUPABASE_ANON_KEY</code> in Vercel Environment Variables.
         </div>
@@ -1301,10 +1294,11 @@
       setup() {
         let supabaseClient = null;
         let activeLoadedUserId = null;
+        let loadingPortfolioPromise = null;
         const authReady = ref(false);
         const authConfigured = ref(false);
         const currentUser = ref(null);
-        const authMode = ref('signin');
+        const authMode = ref('login');
         const authEmail = ref('');
         const authPassword = ref('');
         const showPassword = ref(false);
@@ -1974,6 +1968,7 @@
         };
 
         const refreshAll = async () => {
+          if (!currentUser.value) return;
           if (isRefreshing.value) return;
           isRefreshing.value = true;
           try {
@@ -2449,42 +2444,50 @@
 
         const loadUserPortfolioFromSupabase = async () => {
           if (!supabaseClient || !currentUser.value) return;
+          if (loadingPortfolioPromise) return loadingPortfolioPromise;
           const uid = currentUser.value.id;
           activeLoadedUserId = uid;
-          const [holdingsRes, txRes] = await Promise.all([
-            supabaseClient
-              .from('user_holdings')
-              .select('asset_class, symbol, name, isin, shares')
-              .eq('user_id', uid)
-              .order('created_at', { ascending: true }),
-            supabaseClient
-              .from('user_transactions')
-              .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes, created_at')
-              .eq('user_id', uid)
-              .order('trade_date', { ascending: false })
-              .order('created_at', { ascending: false })
-          ]);
+          loadingPortfolioPromise = (async () => {
+            const [holdingsRes, txRes] = await Promise.all([
+              supabaseClient
+                .from('user_holdings')
+                .select('asset_class, symbol, name, isin, shares')
+                .eq('user_id', uid)
+                .order('created_at', { ascending: true }),
+              supabaseClient
+                .from('user_transactions')
+                .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes, created_at')
+                .eq('user_id', uid)
+                .order('trade_date', { ascending: false })
+                .order('created_at', { ascending: false })
+            ]);
 
-          if (holdingsRes.error) {
-            connectionNotice.value = `Could not load your saved holdings: ${holdingsRes.error.message}`;
-          }
-          if (txRes.error) {
-            connectionNotice.value = `Could not load your saved transactions: ${txRes.error.message}`;
-          }
+            if (holdingsRes.error) {
+              connectionNotice.value = `Could not load your saved holdings: ${holdingsRes.error.message}`;
+            }
+            if (txRes.error) {
+              connectionNotice.value = `Could not load your saved transactions: ${txRes.error.message}`;
+            }
 
-          const loadedHoldings = Array.isArray(holdingsRes.data) ? holdingsRes.data : [];
-          const loadedTxs = Array.isArray(txRes.data) ? txRes.data.map(txFromDbRow) : [];
+            const loadedHoldings = Array.isArray(holdingsRes.data) ? holdingsRes.data : [];
+            const loadedTxs = Array.isArray(txRes.data) ? txRes.data.map(txFromDbRow) : [];
 
-          transactions.value = loadedTxs;
-          stocks.value = loadedHoldings
-            .filter(h => h.asset_class !== 'FUND')
-            .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'STOCK' }));
-          funds.value = loadedHoldings
-            .filter(h => h.asset_class === 'FUND')
-            .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'FUND' }));
+            transactions.value = loadedTxs;
+            stocks.value = loadedHoldings
+              .filter(h => h.asset_class !== 'FUND')
+              .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'STOCK' }));
+            funds.value = loadedHoldings
+              .filter(h => h.asset_class === 'FUND')
+              .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'FUND' }));
 
-          if (transactions.value.length) {
-            await syncSharesFromTransactions(false);
+            if (transactions.value.length) {
+              await syncSharesFromTransactions(false);
+            }
+          })();
+          try {
+            await loadingPortfolioPromise;
+          } finally {
+            loadingPortfolioPromise = null;
           }
         };
 
@@ -2521,7 +2524,7 @@
                 await refreshAll();
               } else {
                 authSuccess.value = 'Account created! Please check your email to confirm your address, then sign in.';
-                authMode.value = 'signin';
+                authMode.value = 'login';
                 authPassword.value = '';
               }
             } else {
@@ -2562,7 +2565,7 @@
 
         onMounted(async () => {
           try {
-            const cfg = await fetchJson('/api/config');
+            const cfg = await fetchJson('/api/config', {}, 4000);
             if (cfg?.supabaseUrl && cfg?.supabaseAnonKey && window.supabase) {
               authConfigured.value = true;
               supabaseClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
