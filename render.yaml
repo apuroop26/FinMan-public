@@ -10,5 +10,3 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: DEFAULT_USD_SEK
-        value: "10.85"

@@ -164,17 +164,58 @@ def finnhub_cached(cache_key: str, ttl: int, endpoint: str, params: dict):
     return data
 
 
+def fetch_xe_usd_sek() -> Optional[float]:
+    """Attempt to read live USD -> SEK mid-market rate from xe.com converter page."""
+    url = "https://www.xe.com/currencyconverter/convert/?Amount=1&From=USD&To=SEK"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml",
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            if resp.status != 200:
+                return None
+            html = resp.read().decode("utf-8", errors="ignore")
+            # Match XE Next.js payload ("SEK":10.xx) or rendered text ("1.00 USD = 10.xx SEK")
+            patterns = [
+                r'"toCurrency"\s*:\s*"SEK"[^}]*"rate"\s*:\s*([0-9]+\.[0-9]+)',
+                r'"SEK"\s*:\s*([0-9]+\.[0-9]+)',
+                r'1(?:\.00)?\s*USD\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*SEK',
+            ]
+            for pat in patterns:
+                m = re.search(pat, html)
+                if m:
+                    val = float(m.group(1))
+                    if 5.0 < val < 25.0:
+                        return round(val, 4)
+    except Exception:
+        return None
+    return None
+
+
 def get_fx_rate() -> dict:
     cached = cache_get("fx:USD_SEK")
     if cached is not None:
         return cached
 
+    # 1. Try xe.com first as requested
+    xe_rate = fetch_xe_usd_sek()
+    if xe_rate is not None:
+        out = {"base": "USD", "quote": "SEK", "rate": xe_rate, "source": "xe.com"}
+        cache_set("fx:USD_SEK", out, TTL_FX)
+        return out
+
+    # 2. Try Finnhub FX if available on plan
     if finnhub_key():
         try:
             fx = finnhub_cached("raw_fx:USD", TTL_FX, "/forex/rates", {"base": "USD"})
             rate = fx.get("quote", {}).get("SEK") if isinstance(fx, dict) else None
             if isinstance(rate, (int, float)) and rate > 0:
-                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "live"}
+                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "finnhub"}
                 cache_set("fx:USD_SEK", out, TTL_FX)
                 return out
         except Exception:
@@ -183,11 +224,32 @@ def get_fx_rate() -> dict:
             q = finnhub_cached("raw_fx:OANDA_USD_SEK", TTL_FX, "/quote", {"symbol": "OANDA:USD_SEK"})
             rate = q.get("c") if isinstance(q, dict) else None
             if isinstance(rate, (int, float)) and rate > 0:
-                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "live"}
+                out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "finnhub"}
                 cache_set("fx:USD_SEK", out, TTL_FX)
                 return out
         except Exception:
             pass
+
+    # 3. Try free public JSON FX APIs (Frankfurter ECB -> ExchangeRate-API) so we never rely on a stale fixed rate
+    try:
+        frank = fetch_json("https://api.frankfurter.app/latest?from=USD&to=SEK", timeout=5)
+        rate = frank.get("rates", {}).get("SEK") if isinstance(frank, dict) else None
+        if isinstance(rate, (int, float)) and rate > 0:
+            out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "frankfurter"}
+            cache_set("fx:USD_SEK", out, TTL_FX)
+            return out
+    except Exception:
+        pass
+
+    try:
+        er = fetch_json("https://open.er-api.com/v6/latest/USD", timeout=5)
+        rate = er.get("rates", {}).get("SEK") if isinstance(er, dict) else None
+        if isinstance(rate, (int, float)) and rate > 0:
+            out = {"base": "USD", "quote": "SEK", "rate": round(float(rate), 4), "source": "open.er-api"}
+            cache_set("fx:USD_SEK", out, TTL_FX)
+            return out
+    except Exception:
+        pass
 
     out = {"base": "USD", "quote": "SEK", "rate": round(default_usd_sek(), 4), "source": "fallback"}
     cache_set("fx:USD_SEK", out, 300)

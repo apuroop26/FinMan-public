@@ -376,7 +376,7 @@
           </div>
           <div class="mt-1 text-xs text-slate-400 truncate font-mono">
             1 USD = <span class="text-sky-300 font-semibold">{{ usdToSek.toFixed(2) }} SEK</span>
-            <span class="text-[10px] text-slate-500">({{ fxSource === 'live' ? 'Live' : 'Est.' }})</span>
+            <span class="text-[10px] text-slate-500">({{ fxSource && fxSource !== 'fallback' ? 'Live · ' + fxSource : 'Est.' }})</span>
           </div>
         </div>
       </section>

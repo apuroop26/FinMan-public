@@ -20,8 +20,8 @@ This is the public-facing build of AegisQuant with all private brokerage data an
    - `FINNHUB_API_KEY` (use a newly rotated key)
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `DEFAULT_USD_SEK` = `10.85`
    - `GEMINI_API_KEY` *(optional, for server-side AI analyst chat)*
+   *(The `USD → SEK` rate is fetched automatically from `xe.com`, with live JSON FX fallbacks—no fixed `DEFAULT_USD_SEK` env var needed.)*
 5. Click **Deploy** and verify `/health` and `/api/stock?symbol=AAPL`.
 
 ## Run Locally
