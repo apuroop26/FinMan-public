@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local development server for AegisQuant Public Build.
+Local development server for FinMan Public Build.
 Shares the exact same api/_shared.py logic used by Vercel Python serverless functions.
 """
 
@@ -62,7 +62,7 @@ RATE_LIMITER = RateLimiter()
 
 
 class LocalDevHandler(BaseHTTPRequestHandler):
-    server_version = "AegisQuantLocal/1.0"
+    server_version = "FinManLocal/1.0"
 
     def client_ip(self) -> str:
         fwd = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
@@ -186,7 +186,7 @@ class LocalDevHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"AegisQuant Local Server listening on http://0.0.0.0:{PORT}")
+    print(f"FinMan Local Server listening on http://0.0.0.0:{PORT}")
     print(f"Finnhub API Key configured:  {'YES' if _shared.finnhub_key() else 'NO'}")
     print(f"Supabase Cache configured:   {'YES' if (_shared.supabase_url() and _shared.supabase_service_key()) else 'NO (memory cache only)'}")
     print(f"Gemini AI Key configured:    {'YES' if _shared.gemini_key() else 'NO (built-in quantitative advisor active)'}")

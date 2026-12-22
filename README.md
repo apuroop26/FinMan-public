@@ -1,6 +1,6 @@
-# AegisQuant — Public Multi-User Build (Vercel + Supabase)
+# FinMan — Public Multi-User Build (Vercel + Supabase)
 
-This is the public-facing build of AegisQuant with all private brokerage data and client-side API keys removed.
+This is the public-facing build of FinMan with all private brokerage data and client-side API keys removed.
 
 ## Architecture
 - **Frontend (`public/index.html`)**: Served statically via Vercel CDN. Visitor portfolios and transactions stay private in each user's browser `localStorage` (`aq_pub_*`).

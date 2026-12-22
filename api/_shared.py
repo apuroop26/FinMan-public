@@ -70,7 +70,7 @@ def fetch_json(
     headers: Optional[dict] = None,
     timeout: int = 10,
 ):
-    merged_headers = {"User-Agent": "AegisQuant/1.0"}
+    merged_headers = {"User-Agent": "FinMan/1.0"}
     if headers:
         merged_headers.update(headers)
     req = urllib.request.Request(url, data=body, method=method, headers=merged_headers)

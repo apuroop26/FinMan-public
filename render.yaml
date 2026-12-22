@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: aegisquant-portfolio
+    name: finman-portfolio
     runtime: python
     buildCommand: ""
     startCommand: python3 server.py

@@ -2,8 +2,12 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AegisQuant — Public Stock &amp; Fund Analyst Terminal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FinMan" />
+  <meta name="theme-color" content="#050811" />
+  <title>FinMan — Stock &amp; Fund Analyst Terminal</title>
 
   <!-- Modern Typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,6 +52,19 @@
       color: #e2e8f0;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       min-height: 100vh;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: env(safe-area-inset-bottom);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Prevent iOS Safari from auto-zooming on inputs smaller than 16px */
+    @media (max-width: 639px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
     }
 
     .tabular-nums {
@@ -159,7 +176,7 @@
               </div>
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
-                  <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AegisQuant</h1>
+                  <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">FinMan</h1>
                   <span class="text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full border"
                         :class="dataStatusBadgeClass">
                     <span class="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle"
@@ -425,10 +442,10 @@
                      class="glass-card rounded-2xl p-5 flex flex-col justify-between gap-4 relative overflow-hidden"
                      :class="glowClass(stock)">
 
-              <!-- Card Header -->
-              <div class="flex items-start justify-between gap-3">
+              <!-- Card Header (stacks cleanly on narrow iPhone screens) -->
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-xl bg-slate-950/90 border border-slate-700/70 flex items-center justify-center shrink-0 overflow-hidden p-1.5 shadow-inner">
+                  <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-slate-950/90 border border-slate-700/70 flex items-center justify-center shrink-0 overflow-hidden p-1.5 shadow-inner">
                     <img v-if="stock.logoUrl && !stock.logoFailed"
                          :src="stock.logoUrl"
                          :alt="stock.symbol + ' logo'"
@@ -451,11 +468,11 @@
                 </div>
 
                 <!-- Right Column: Lots + QTY + Remove, and Total Holding Value in USD & SEK below -->
-                <div class="flex flex-col items-end gap-1.5 shrink-0">
+                <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 sm:gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-800/60">
                   <div class="flex items-center gap-1.5">
                     <button @click="openPortfolioModal(stock.symbol, 'add')"
                             title="Add / View buy & sell transactions for this ticker"
-                            class="px-2 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-[10px] font-mono font-semibold text-violet-300 transition whitespace-nowrap">
+                            class="px-2.5 py-1.5 sm:px-2 sm:py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-[11px] sm:text-[10px] font-mono font-semibold text-violet-300 transition whitespace-nowrap">
                       Lots{{ stockTxCount(stock.symbol) ? ' (' + stockTxCount(stock.symbol) + ')' : '' }}
                     </button>
                     <div class="flex items-center bg-slate-950/70 border border-slate-800 rounded-lg px-2 py-1" title="Shares held (auto-calculated when transactions exist)">
@@ -744,14 +761,14 @@
 
     <!-- Footer -->
     <footer class="border-t border-slate-800/80 py-4 px-4 sm:px-8 text-center text-xs text-slate-500">
-      AegisQuant Public Portfolio Terminal · Server-Cached Market REST API · Your holdings are stored locally in your browser. Informational analysis only, not financial advice.
+      FinMan Portfolio Terminal · Server-Cached Market REST API · Your holdings are stored locally in your browser. Informational analysis only, not financial advice.
     </footer>
 
     <!-- Modal: Add Portfolio & Transactions -->
     <div v-if="showImportModal"
          @click.self="showImportModal = false"
-         class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="w-full max-w-3xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+         class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div class="w-full max-w-3xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
 
         <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
           <div>
@@ -1041,7 +1058,7 @@
           <!-- TAB 3: Import CSV / Bulk Tickers -->
           <div v-else class="space-y-4">
             <p class="text-xs text-slate-400 leading-relaxed">
-              Import your own portfolio CSV (supports standard Symbol/Quantity/Date/Price columns or exported AegisQuant CSVs), or paste ticker symbols below.
+              Import your own portfolio CSV (supports standard Symbol/Quantity/Date/Price columns or exported FinMan CSVs), or paste ticker symbols below.
             </p>
 
             <label class="block rounded-xl border border-dashed border-slate-600 hover:border-sky-400 bg-slate-950/60 p-4 text-center cursor-pointer transition">
@@ -1084,7 +1101,7 @@
     <div v-if="showSettingsModal"
          @click.self="showSettingsModal = false"
          class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div class="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-5 sm:p-6 space-y-5 max-h-[90dvh] overflow-y-auto">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-bold text-white">Terminal Preferences</h3>
           <button @click="showSettingsModal = false" class="text-slate-400 hover:text-white text-sm">✕</button>
@@ -1202,7 +1219,7 @@
         const chatMessages = ref([
           {
             role: 'assistant',
-            text: 'Welcome to AegisQuant! Add any stock or fund ticker to view live quotes, opening-price movement, analyst consensus, and recent news. Ask me for a portfolio audit or risk breakdown anytime.'
+            text: 'Welcome to FinMan! Add any stock or fund ticker to view live quotes, opening-price movement, analyst consensus, and recent news. Ask me for a portfolio audit or risk breakdown anytime.'
           }
         ]);
 
