@@ -1019,7 +1019,7 @@
                       <line x1="3" y1="10" x2="21" y2="10" />
                     </svg>
                     <input type="date"
-                           :value="/^\d{4}-\d{2}-\d{2}$/.test(txForm.tradeDate) ? txForm.tradeDate : ''"
+                           :value="isIsoDateString(txForm.tradeDate) ? txForm.tradeDate : ''"
                            @input="txForm.tradeDate = $event.target.value; txFormError = ''"
                            tabindex="-1"
                            aria-label="Pick buying date from calendar"
@@ -1065,7 +1065,7 @@
                         <line x1="3" y1="10" x2="21" y2="10" />
                       </svg>
                       <input type="date"
-                             :value="/^\d{4}-\d{2}-\d{2}$/.test(txForm.saleDate) ? txForm.saleDate : ''"
+                             :value="isIsoDateString(txForm.saleDate) ? txForm.saleDate : ''"
                              @input="txForm.saleDate = $event.target.value; txFormError = ''"
                              tabindex="-1"
                              aria-label="Pick sale date from calendar"
@@ -1280,7 +1280,7 @@
 
     <!-- Modal: Permanent Delete Confirmation for Transactions -->
     <div v-if="showClearTxConfirm"
-         @click.self="if (!isClearingTx) showClearTxConfirm = false"
+         @click.self="closeClearTxConfirm"
          class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-red-500/40 shadow-2xl p-6 space-y-4">
         <div class="flex items-start gap-3">
@@ -1432,6 +1432,8 @@
         const isClearingTx = ref(false);
         const txFormError = ref('');
         const todayIso = () => new Date().toISOString().slice(0, 10);
+
+        const isIsoDateString = (val) => /^\d{4}-\d{2}-\d{2}$/.test(String(val || ''));
 
         const parseFlexibleDate = (raw) => {
           const s = String(raw || '').trim();
@@ -2156,6 +2158,10 @@
         const requestClearTransactions = () => {
           if (!transactions.value.length) return;
           showClearTxConfirm.value = true;
+        };
+
+        const closeClearTxConfirm = () => {
+          if (!isClearingTx.value) showClearTxConfirm.value = false;
         };
 
         const clearAllTransactions = async () => {
@@ -2960,6 +2966,7 @@
           isClearingTx,
           txForm,
           txFormError,
+          isIsoDateString,
           parseFlexibleDate,
           handleDatePaste,
           normalizeTxDateField,
@@ -2973,6 +2980,7 @@
           deleteTransaction,
           undoDeletedTransaction,
           requestClearTransactions,
+          closeClearTxConfirm,
           clearAllTransactions,
           txPnl,
           txBadgeClass,
