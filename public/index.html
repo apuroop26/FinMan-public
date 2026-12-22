@@ -1002,10 +1002,30 @@
                 <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
                   {{ txForm.type === 'BUY' ? 'Date of Buying *' : 'Date of Sale *' }}
                 </label>
-                <input v-model="txForm.tradeDate"
-                       type="date"
-                       required
-                       class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                <div class="relative flex items-center">
+                  <input v-model="txForm.tradeDate"
+                         type="text"
+                         required
+                         @paste="handleDatePaste($event, 'tradeDate')"
+                         @blur="normalizeTxDateField('tradeDate')"
+                         placeholder="2024-04-24 or 24-04-2024"
+                         class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-9 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                  <div class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition cursor-pointer"
+                       title="Open calendar picker">
+                    <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                      <line x1="16" y1="2" x2="16" y2="6" />
+                      <line x1="8" y1="2" x2="8" y2="6" />
+                      <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                    <input type="date"
+                           :value="/^\d{4}-\d{2}-\d{2}$/.test(txForm.tradeDate) ? txForm.tradeDate : ''"
+                           @input="txForm.tradeDate = $event.target.value; txFormError = ''"
+                           tabindex="-1"
+                           aria-label="Pick buying date from calendar"
+                           class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+                  </div>
+                </div>
               </div>
 
               <div>
@@ -1028,10 +1048,30 @@
               <div v-if="txForm.isClosedLot" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Date of Sale *</label>
-                  <input v-model="txForm.saleDate"
-                         type="date"
-                         :required="txForm.isClosedLot"
-                         class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                  <div class="relative flex items-center">
+                    <input v-model="txForm.saleDate"
+                           type="text"
+                           :required="txForm.isClosedLot"
+                           @paste="handleDatePaste($event, 'saleDate')"
+                           @blur="normalizeTxDateField('saleDate')"
+                           placeholder="2024-04-24 or 24-04-2024"
+                           class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-9 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+                    <div class="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded flex items-center justify-center text-slate-400 hover:text-sky-300 hover:bg-slate-800/80 transition cursor-pointer"
+                         title="Open calendar picker">
+                      <svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                        <line x1="16" y1="2" x2="16" y2="6" />
+                        <line x1="8" y1="2" x2="8" y2="6" />
+                        <line x1="3" y1="10" x2="21" y2="10" />
+                      </svg>
+                      <input type="date"
+                             :value="/^\d{4}-\d{2}-\d{2}$/.test(txForm.saleDate) ? txForm.saleDate : ''"
+                             @input="txForm.saleDate = $event.target.value; txFormError = ''"
+                             tabindex="-1"
+                             aria-label="Pick sale date from calendar"
+                             class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+                    </div>
+                  </div>
                 </div>
                 <div>
                   <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Sale Price per Share ($) *</label>
@@ -1053,6 +1093,10 @@
                      maxlength="120"
                      placeholder="e.g. Core position, DCA entry"
                      class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div v-if="txFormError" class="rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+              {{ txFormError }}
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
@@ -1078,28 +1122,50 @@
           <!-- TAB 2: Transactions & Lots Ledger -->
           <div v-else-if="portfolioTab === 'ledger'" class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs text-slate-400">Filter:</span>
                 <select v-model="txFilterSymbol"
                         class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none">
                   <option value="ALL">All Tickers ({{ transactions.length }})</option>
                   <option v-for="sym in allTxSymbols" :key="sym" :value="sym">{{ sym }}</option>
                 </select>
+                <span class="text-xs text-slate-400 ml-1">Sort:</span>
+                <select v-model="txSortMode"
+                        class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none">
+                  <option value="date-desc">Date (Descending)</option>
+                  <option value="date-asc">Date (Ascending)</option>
+                  <option value="symbol-asc">Ticker (A → Z)</option>
+                  <option value="symbol-desc">Ticker (Z → A)</option>
+                </select>
+                <button type="button"
+                        @click="toggleTxDateSort"
+                        title="Toggle date sort ascending / descending"
+                        class="px-2 py-1 rounded-lg border text-[11px] font-mono transition"
+                        :class="txSortMode.startsWith('date-') ? 'bg-sky-500/15 text-sky-300 border-sky-500/35 hover:bg-sky-500/25' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'">
+                  {{ txSortMode === 'date-asc' ? '↑ Date Asc' : '↓ Date Desc' }}
+                </button>
               </div>
-              <div class="flex items-center gap-3 text-xs font-mono">
+              <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono">
                 <span class="text-slate-400">Realized P&amp;L:
                   <strong :class="totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
                     {{ formatSignedDual(totalRealizedPnl) }}
                   </strong>
                 </span>
+                <button @click="undoDeletedTransaction"
+                        :disabled="!deletedTxHistory.length || isUndoingTx"
+                        :title="deletedTxHistory.length ? 'Restore last deleted transaction' : 'No deleted transaction to undo'"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] transition"
+                        :class="deletedTxHistory.length ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/35' : 'bg-slate-900 text-slate-600 border-slate-800 cursor-not-allowed'">
+                  ↶ Undo<span v-if="deletedTxHistory.length"> ({{ deletedTxHistory.length }})</span>
+                </button>
                 <button @click="downloadTransactionsCsv"
                         class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px]">
                   Export CSV
                 </button>
                 <button v-if="transactions.length"
-                        @click="clearAllTransactions"
-                        class="text-[11px] text-red-400/80 hover:text-red-300 underline">
-                  Clear All
+                        @click="requestClearTransactions"
+                        class="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 text-[11px] transition">
+                  Clear Transactions
                 </button>
               </div>
             </div>
@@ -1208,6 +1274,40 @@
             </div>
           </div>
 
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Permanent Delete Confirmation for Transactions -->
+    <div v-if="showClearTxConfirm"
+         @click.self="if (!isClearingTx) showClearTxConfirm = false"
+         class="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-red-500/40 shadow-2xl p-6 space-y-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0 text-red-400 text-lg">
+            ⚠
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white">Permanently Delete All Transactions?</h3>
+            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+              Pressing <strong class="text-red-300">Yes</strong> will permanently delete all
+              <strong class="text-white">{{ transactions.length }}</strong> transaction(s) from your Supabase account, erase any undo history, and ensure nothing is cached anywhere. This cannot be undone.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button"
+                  @click="showClearTxConfirm = false"
+                  :disabled="isClearingTx"
+                  class="px-3.5 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800 border border-slate-700 disabled:opacity-50">
+            No, Cancel
+          </button>
+          <button type="button"
+                  @click="clearAllTransactions"
+                  :disabled="isClearingTx"
+                  class="px-4 py-2 rounded-lg text-xs font-semibold bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-600/20 disabled:opacity-50">
+            {{ isClearingTx ? 'Deleting Permanently...' : 'Yes, Permanently Delete' }}
+          </button>
         </div>
       </div>
     </div>
@@ -1324,8 +1424,117 @@
         const showImportModal = ref(false);
         const portfolioTab = ref('add');
         const txFilterSymbol = ref('ALL');
+        const txSortMode = ref('date-desc');
         const transactions = ref([]);
+        const deletedTxHistory = ref([]);
+        const isUndoingTx = ref(false);
+        const showClearTxConfirm = ref(false);
+        const isClearingTx = ref(false);
+        const txFormError = ref('');
         const todayIso = () => new Date().toISOString().slice(0, 10);
+
+        const parseFlexibleDate = (raw) => {
+          const s = String(raw || '').trim();
+          if (!s) return null;
+
+          const isValidYmd = (y, m, d) => {
+            if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+            const dt = new Date(Date.UTC(y, m - 1, d));
+            return dt.getUTCFullYear() === y && (dt.getUTCMonth() + 1) === m && dt.getUTCDate() === d;
+          };
+          const fmtYmd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+          // 1. Compact 8 digits: YYYYMMDD or DDMMYYYY
+          if (/^\d{8}$/.test(s)) {
+            const firstFour = Number(s.slice(0, 4));
+            if (firstFour >= 1900 && firstFour <= 2100) {
+              const m = Number(s.slice(4, 6)), d = Number(s.slice(6, 8));
+              if (isValidYmd(firstFour, m, d)) return fmtYmd(firstFour, m, d);
+            }
+            const lastFour = Number(s.slice(4, 8));
+            if (lastFour >= 1900 && lastFour <= 2100) {
+              const d = Number(s.slice(0, 2)), m = Number(s.slice(2, 4));
+              if (isValidYmd(lastFour, m, d)) return fmtYmd(lastFour, m, d);
+              if (isValidYmd(lastFour, d, m)) return fmtYmd(lastFour, d, m);
+            }
+          }
+
+          // 2. Year-first: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD (with optional ISO time suffix)
+          let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+          if (m) {
+            const y = Number(m[1]), p2 = Number(m[2]), p3 = Number(m[3]);
+            if (isValidYmd(y, p2, p3)) return fmtYmd(y, p2, p3);
+            if (isValidYmd(y, p3, p2)) return fmtYmd(y, p3, p2);
+            return null;
+          }
+
+          // 3. Day-first or Month-first: DD-MM-YYYY, MM/DD/YYYY, DD.MM.YYYY, 2- or 4-digit year
+          m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:\s.*)?$/);
+          if (m) {
+            const p1 = Number(m[1]), p2 = Number(m[2]);
+            let y = Number(m[3]);
+            if (m[3].length === 2) y = y >= 70 ? 1900 + y : 2000 + y;
+            if (p1 > 12 && p2 <= 12) {
+              return isValidYmd(y, p2, p1) ? fmtYmd(y, p2, p1) : null;
+            }
+            if (p2 > 12 && p1 <= 12) {
+              return isValidYmd(y, p1, p2) ? fmtYmd(y, p1, p2) : null;
+            }
+            // Ambiguous (both <= 12): default DD-MM-YYYY (consistent with 24-04-2024 / European format)
+            if (isValidYmd(y, p2, p1)) return fmtYmd(y, p2, p1);
+            if (isValidYmd(y, p1, p2)) return fmtYmd(y, p1, p2);
+            return null;
+          }
+
+          // 4. Natural / Month-name formats (e.g. "24 Apr 2024", "Apr 24, 2024", "24-Apr-2024")
+          const MONTHS = {
+            jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+            may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8,
+            sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12
+          };
+          m = s.match(/^(\d{1,2})[\s,-]+([A-Za-z]+)[\s,-]+(\d{2,4})$/);
+          if (m && MONTHS[m[2].toLowerCase()]) {
+            let y = Number(m[3]);
+            if (m[3].length === 2) y = y >= 70 ? 1900 + y : 2000 + y;
+            const mon = MONTHS[m[2].toLowerCase()], day = Number(m[1]);
+            return isValidYmd(y, mon, day) ? fmtYmd(y, mon, day) : null;
+          }
+          m = s.match(/^([A-Za-z]+)[\s.-]+(\d{1,2})[,\s.-]+(\d{2,4})$/);
+          if (m && MONTHS[m[1].toLowerCase()]) {
+            let y = Number(m[3]);
+            if (m[3].length === 2) y = y >= 70 ? 1900 + y : 2000 + y;
+            const mon = MONTHS[m[1].toLowerCase()], day = Number(m[2]);
+            return isValidYmd(y, mon, day) ? fmtYmd(y, mon, day) : null;
+          }
+
+          const d = new Date(s);
+          if (!isNaN(d.getTime())) {
+            const y = d.getFullYear(), mon = d.getMonth() + 1, day = d.getDate();
+            return isValidYmd(y, mon, day) ? fmtYmd(y, mon, day) : null;
+          }
+          return null;
+        };
+
+        const handleDatePaste = (event, field) => {
+          const pasted = event.clipboardData?.getData('text');
+          if (!pasted) return;
+          const parsed = parseFlexibleDate(pasted);
+          if (parsed) {
+            event.preventDefault();
+            txForm.value[field] = parsed;
+            txFormError.value = '';
+          }
+        };
+
+        const normalizeTxDateField = (field) => {
+          const raw = (txForm.value[field] || '').trim();
+          if (!raw) return;
+          const parsed = parseFlexibleDate(raw);
+          if (parsed) {
+            txForm.value[field] = parsed;
+            txFormError.value = '';
+          }
+        };
         const txForm = ref({
           assetClass: 'STOCK',
           symbol: 'AAPL',
@@ -1723,6 +1932,8 @@
           stocks.value = [];
           funds.value = [];
           transactions.value = [];
+          deletedTxHistory.value = [];
+          showClearTxConfirm.value = false;
           lastUpdated.value = null;
           connectionNotice.value = '';
           showImportModal.value = false;
@@ -1833,11 +2044,29 @@
         };
 
         const saveTransaction = async () => {
+          txFormError.value = '';
           const sym = (txForm.value.symbol || '').trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, '');
           if (!sym) return;
           const qty = Number(txForm.value.shares) || 0;
           const px = Number(txForm.value.price) || 0;
           if (qty <= 0) return;
+
+          const parsedTradeDate = parseFlexibleDate(txForm.value.tradeDate);
+          if (!parsedTradeDate) {
+            txFormError.value = 'Please enter a valid buying date (e.g. 2024-04-24 or 24-04-2024).';
+            return;
+          }
+          txForm.value.tradeDate = parsedTradeDate;
+
+          let parsedSaleDate = '';
+          if (txForm.value.type === 'BUY' && txForm.value.isClosedLot) {
+            parsedSaleDate = parseFlexibleDate(txForm.value.saleDate);
+            if (!parsedSaleDate) {
+              txFormError.value = 'Please enter a valid sale date (e.g. 2024-04-24 or 24-04-2024).';
+              return;
+            }
+            txForm.value.saleDate = parsedSaleDate;
+          }
 
           const assetClass = txForm.value.assetClass || (activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK');
           let entry = {
@@ -1847,8 +2076,8 @@
             type: txForm.value.type,
             shares: qty,
             price: px,
-            tradeDate: txForm.value.tradeDate || todayIso(),
-            saleDate: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? (txForm.value.saleDate || todayIso()) : '',
+            tradeDate: parsedTradeDate,
+            saleDate: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? parsedSaleDate : '',
             salePrice: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? (Number(txForm.value.salePrice) || 0) : null,
             commission: Number(txForm.value.commission) || 0,
             notes: (txForm.value.notes || '').trim()
@@ -1879,6 +2108,7 @@
         };
 
         const deleteTransaction = async (id) => {
+          const targetTx = transactions.value.find(t => t.id === id);
           if (supabaseClient && currentUser.value) {
             const { error } = await supabaseClient
               .from('user_transactions')
@@ -1891,27 +2121,98 @@
             }
           }
           transactions.value = transactions.value.filter(t => t.id !== id);
+          if (targetTx) {
+            deletedTxHistory.value.push({ ...targetTx });
+          }
           await syncSharesFromTransactions(true);
         };
 
-        const clearAllTransactions = async () => {
-          if (supabaseClient && currentUser.value) {
-            const { error } = await supabaseClient
-              .from('user_transactions')
-              .delete()
-              .eq('user_id', currentUser.value.id);
-            if (error) {
-              connectionNotice.value = `Could not clear transactions: ${error.message}`;
-              return;
+        const undoDeletedTransaction = async () => {
+          if (!deletedTxHistory.value.length || isUndoingTx.value) return;
+          const txToRestore = deletedTxHistory.value.pop();
+          isUndoingTx.value = true;
+          try {
+            let restored = { ...txToRestore };
+            if (supabaseClient && currentUser.value) {
+              const { data, error } = await supabaseClient
+                .from('user_transactions')
+                .insert(txToDbRow(txToRestore, currentUser.value.id))
+                .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes')
+                .single();
+              if (error) {
+                deletedTxHistory.value.push(txToRestore);
+                connectionNotice.value = `Could not undo transaction delete: ${error.message}`;
+                return;
+              }
+              if (data) restored = txFromDbRow(data);
             }
+            transactions.value.unshift(restored);
+            await syncSharesFromTransactions(true);
+          } finally {
+            isUndoingTx.value = false;
           }
-          transactions.value = [];
         };
 
-        const allTxSymbols = computed(() => [...new Set(transactions.value.map(t => t.symbol))]);
+        const requestClearTransactions = () => {
+          if (!transactions.value.length) return;
+          showClearTxConfirm.value = true;
+        };
+
+        const clearAllTransactions = async () => {
+          if (isClearingTx.value) return;
+          isClearingTx.value = true;
+          try {
+            if (supabaseClient && currentUser.value) {
+              const { error } = await supabaseClient
+                .from('user_transactions')
+                .delete()
+                .eq('user_id', currentUser.value.id);
+              if (error) {
+                connectionNotice.value = `Could not clear transactions: ${error.message}`;
+                return;
+              }
+            }
+            transactions.value = [];
+            deletedTxHistory.value = [];
+            txFilterSymbol.value = 'ALL';
+            try {
+              localStorage.removeItem('aq_pub_transactions');
+            } catch {}
+            showClearTxConfirm.value = false;
+          } finally {
+            isClearingTx.value = false;
+          }
+        };
+
+        const allTxSymbols = computed(() => [...new Set(transactions.value.map(t => t.symbol))].sort((a, b) => a.localeCompare(b)));
+        const toggleTxDateSort = () => {
+          txSortMode.value = txSortMode.value === 'date-desc' ? 'date-asc' : 'date-desc';
+        };
         const filteredTransactions = computed(() => {
-          if (txFilterSymbol.value === 'ALL') return transactions.value;
-          return transactions.value.filter(t => t.symbol === txFilterSymbol.value);
+          const list = txFilterSymbol.value === 'ALL'
+            ? [...transactions.value]
+            : transactions.value.filter(t => t.symbol === txFilterSymbol.value);
+
+          const dateKey = (tx) => String(tx.tradeDate || '');
+          const symKey = (tx) => String(tx.symbol || '');
+
+          return list.sort((a, b) => {
+            if (txSortMode.value === 'date-asc') {
+              const cmp = dateKey(a).localeCompare(dateKey(b));
+              return cmp !== 0 ? cmp : symKey(a).localeCompare(symKey(b));
+            }
+            if (txSortMode.value === 'symbol-asc') {
+              const cmp = symKey(a).localeCompare(symKey(b));
+              return cmp !== 0 ? cmp : dateKey(b).localeCompare(dateKey(a));
+            }
+            if (txSortMode.value === 'symbol-desc') {
+              const cmp = symKey(b).localeCompare(symKey(a));
+              return cmp !== 0 ? cmp : dateKey(b).localeCompare(dateKey(a));
+            }
+            // Default: 'date-desc' (newest first), then alphabetical ticker
+            const cmp = dateKey(b).localeCompare(dateKey(a));
+            return cmp !== 0 ? cmp : symKey(a).localeCompare(symKey(b));
+          });
         });
 
         const txPnl = (tx) => {
@@ -2079,14 +2380,7 @@
           refreshAll();
         };
 
-        const parseCsvDate = (raw) => {
-          const s = (raw || '').trim();
-          if (!s) return todayIso();
-          if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
-          if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-          const d = new Date(s);
-          return isNaN(d.getTime()) ? todayIso() : d.toISOString().slice(0, 10);
-        };
+        const parseCsvDate = (raw) => parseFlexibleDate(raw) || todayIso();
 
         const handleCsvUpload = (e) => {
           const file = e.target.files?.[0];
@@ -2657,8 +2951,18 @@
           showImportModal,
           portfolioTab,
           txFilterSymbol,
+          txSortMode,
+          toggleTxDateSort,
           transactions,
+          deletedTxHistory,
+          isUndoingTx,
+          showClearTxConfirm,
+          isClearingTx,
           txForm,
+          txFormError,
+          parseFlexibleDate,
+          handleDatePaste,
+          normalizeTxDateField,
           allTxSymbols,
           filteredTransactions,
           totalRealizedPnl,
@@ -2667,6 +2971,8 @@
           fillCurrentPriceForTx,
           saveTransaction,
           deleteTransaction,
+          undoDeletedTransaction,
+          requestClearTransactions,
           clearAllTransactions,
           txPnl,
           txBadgeClass,
