@@ -47,8 +47,35 @@ def gemini_key() -> str:
     return env_str("GEMINI_API_KEY")
 
 
+_SUPABASE_PATH_SUFFIX_RE = re.compile(r"/(?:rest|auth|storage|graphql|realtime|functions)/v1(?:/.*)?$", re.I)
+
+
+def normalize_supabase_url(raw: str) -> str:
+    val = (raw or "").strip().strip('"').strip("'").rstrip("/")
+    if not val:
+        return ""
+    if "://" not in val:
+        val = f"https://{val}"
+    parsed = urllib.parse.urlparse(val)
+    host = (parsed.netloc or "").strip()
+    path = parsed.path or ""
+
+    # Handle mistakenly pasted Supabase Dashboard URL (https://supabase.com/dashboard/project/<ref>/...)
+    if host.lower() in ("supabase.com", "www.supabase.com", "app.supabase.com"):
+        m = re.search(r"/project/([a-z0-9]{10,40})", path, re.I)
+        if m:
+            return f"https://{m.group(1)}.supabase.co"
+
+    scheme = parsed.scheme or "https"
+    if host.lower().endswith(".supabase.co") or host.lower().endswith(".supabase.in"):
+        return f"{scheme}://{host}"
+
+    cleaned_path = _SUPABASE_PATH_SUFFIX_RE.sub("", path).rstrip("/")
+    return f"{scheme}://{host}{cleaned_path}"
+
+
 def supabase_url() -> str:
-    return env_str("SUPABASE_URL").rstrip("/")
+    return normalize_supabase_url(env_str("SUPABASE_URL"))
 
 
 def supabase_service_key() -> str:

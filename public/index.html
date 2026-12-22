@@ -2563,12 +2563,29 @@
           clearUserSessionData();
         };
 
+        const normalizeSupabaseUrl = (raw) => {
+          const val = String(raw || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+          if (!val) return '';
+          try {
+            const u = new URL(val.includes('://') ? val : `https://${val}`);
+            if (u.hostname.endsWith('.supabase.co') || u.hostname.endsWith('.supabase.in')) {
+              return u.origin;
+            }
+            const cleanedPath = u.pathname.replace(/\/(?:rest|auth|storage|graphql|realtime|functions)\/v1(?:\/.*)?$/i, '').replace(/\/+$/, '');
+            return `${u.origin}${cleanedPath}`;
+          } catch {
+            return val;
+          }
+        };
+
         onMounted(async () => {
           try {
             const cfg = await fetchJson('/api/config', {}, 4000);
-            if (cfg?.supabaseUrl && cfg?.supabaseAnonKey && window.supabase) {
+            const cleanUrl = normalizeSupabaseUrl(cfg?.supabaseUrl);
+            const cleanAnonKey = String(cfg?.supabaseAnonKey || '').trim();
+            if (cleanUrl && cleanAnonKey && window.supabase) {
               authConfigured.value = true;
-              supabaseClient = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+              supabaseClient = window.supabase.createClient(cleanUrl, cleanAnonKey);
 
               supabaseClient.auth.onAuthStateChange(async (_event, session) => {
                 const nextUser = session?.user || null;

@@ -18,5 +18,5 @@ class handler(BaseHTTPRequestHandler):
                 "supabaseAnonKey": sb_anon,
                 "authEnabled": bool(sb_url and sb_anon),
             },
-            cache_seconds=60,
+            cache_seconds=0,
         )
