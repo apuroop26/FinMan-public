@@ -5,6 +5,7 @@ Shared utilities for Vercel Python Serverless Functions & local server.py.
 - Falls back cleanly to in-memory cache if Supabase env vars are absent
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -193,8 +194,70 @@ def finnhub_cached(cache_key: str, ttl: int, endpoint: str, params: dict):
         raise RuntimeError("FINNHUB_API_KEY is not configured on the server.")
     qs = urllib.parse.urlencode({**params, "token": token})
     data = fetch_json(f"https://finnhub.io/api/v1{endpoint}?{qs}", timeout=8)
+    if endpoint == "/quote" and (not isinstance(data, dict) or not isinstance(data.get("c"), (int, float)) or data["c"] <= 0):
+        return data
     cache_set(cache_key, data, ttl)
     return data
+
+
+def fetch_yahoo_quote_fallback(symbol: str) -> Optional[dict]:
+    """Server-side fallback for non-US / fund / dashed tickers when Finnhub returns c<=0."""
+    cache_key = f"yquote:{symbol}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    candidates = [symbol]
+    if "-" in symbol:
+        candidates.append(symbol.replace("-", "."))
+    for sym in candidates:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?range=1d&interval=15m"
+        try:
+            res = fetch_json(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"},
+                timeout=6,
+            )
+            meta = (((res or {}).get("chart") or {}).get("result") or [{}])[0].get("meta") or {}
+            cur = meta.get("regularMarketPrice")
+            if isinstance(cur, (int, float)) and cur > 0:
+                currency = str(meta.get("currency") or "USD").upper()
+                fx_div = 1.0
+                if currency == "SEK":
+                    fx_div = float(get_fx_rate().get("rate") or default_usd_sek()) or 10.85
+                elif currency != "USD":
+                    # Best-effort FX lookup via Frankfurter if non-USD/non-SEK
+                    try:
+                        fx_res = fetch_json(f"https://api.frankfurter.app/latest?from={urllib.parse.quote(currency)}&to=USD", timeout=4)
+                        r_usd = (fx_res or {}).get("rates", {}).get("USD")
+                        if isinstance(r_usd, (int, float)) and r_usd > 0:
+                            fx_div = 1.0 / float(r_usd)
+                    except Exception:
+                        pass
+
+                prev_close = meta.get("chartPreviousClose") or meta.get("previousClose") or cur
+                open_px = meta.get("regularMarketOpen") or prev_close
+                day_high = meta.get("regularMarketDayHigh") or max(cur, open_px)
+                day_low = meta.get("regularMarketDayLow") or min(cur, open_px)
+                out = {
+                    "quote": {
+                        "c": round(float(cur) / fx_div, 4),
+                        "o": round(float(open_px) / fx_div, 4),
+                        "pc": round(float(prev_close) / fx_div, 4),
+                        "h": round(float(day_high) / fx_div, 4),
+                        "l": round(float(day_low) / fx_div, 4),
+                    },
+                    "profile": {
+                        "name": meta.get("longName") or meta.get("shortName") or sym,
+                        "exchange": meta.get("exchangeName") or meta.get("fullExchangeName") or "",
+                        "logo": "",
+                    },
+                }
+                cache_set(cache_key, out, TTL_QUOTE)
+                return out
+        except Exception:
+            continue
+    return None
 
 
 def fetch_xe_usd_sek() -> Optional[float]:
@@ -431,11 +494,8 @@ def get_general_news() -> list:
 
 
 def get_stock_bundle(symbol: str, isin: str = "", query_name: str = "") -> dict:
-    if not finnhub_key():
-        return {"error": "FINNHUB_API_KEY not configured on server", "live": False}
-
     target_sym = symbol
-    if "-" in symbol and (isin or query_name):
+    if finnhub_key() and "-" in symbol and (isin or query_name):
         lookup_key = f"search:{isin or query_name}"
         resolved = cache_get(lookup_key)
         if resolved is None:
@@ -446,10 +506,7 @@ def get_stock_bundle(symbol: str, isin: str = "", query_name: str = "") -> dict:
             except Exception:
                 resolved = ""
             cache_set(lookup_key, resolved, TTL_PROFILE)
-        target_sym = resolved or ""
-
-    if not target_sym:
-        return {"symbol": symbol, "live": False, "news": get_general_news()}
+        target_sym = resolved or symbol
 
     now_utc = datetime.now(timezone.utc)
     to_date = now_utc.strftime("%Y-%m-%d")
@@ -457,46 +514,80 @@ def get_stock_bundle(symbol: str, isin: str = "", query_name: str = "") -> dict:
 
     quote = None
     rec = None
-    news = []
+    raw_news = None
     profile = None
 
-    try:
-        quote = finnhub_cached(f"quote:{target_sym}", TTL_QUOTE, "/quote", {"symbol": target_sym})
-    except Exception:
-        pass
+    if finnhub_key():
+        def fetch_quote():
+            q = finnhub_cached(f"quote:{target_sym}", TTL_QUOTE, "/quote", {"symbol": target_sym})
+            if (not isinstance(q, dict) or not isinstance(q.get("c"), (int, float)) or q["c"] <= 0) and "-" in target_sym and "." not in target_sym:
+                dot_sym = target_sym.replace("-", ".")
+                q_dot = finnhub_cached(f"quote:{dot_sym}", TTL_QUOTE, "/quote", {"symbol": dot_sym})
+                if isinstance(q_dot, dict) and isinstance(q_dot.get("c"), (int, float)) and q_dot["c"] > 0:
+                    return q_dot
+            return q
 
-    try:
-        rec = finnhub_cached(f"rec:{target_sym}", TTL_REC, "/stock/recommendation", {"symbol": target_sym})
-    except Exception:
-        pass
+        def fetch_rec():
+            return finnhub_cached(f"rec:{target_sym}", TTL_REC, "/stock/recommendation", {"symbol": target_sym})
 
-    try:
-        raw_news = finnhub_cached(
-            f"news:{target_sym}:{to_date}",
-            TTL_NEWS,
-            "/company-news",
-            {"symbol": target_sym, "from": from_date, "to": to_date},
-        )
-        if isinstance(raw_news, list) and raw_news:
-            news = [
-                {
-                    "title": n.get("headline") or "Market Update",
-                    "publisher": n.get("source") or "Finnhub",
-                    "link": n.get("url") or "https://finnhub.io",
-                    "datetime": n.get("datetime") or 0,
-                }
-                for n in raw_news[:5]
-            ]
-    except Exception:
-        pass
+        def fetch_cnews():
+            return finnhub_cached(
+                f"news:{target_sym}:{to_date}",
+                TTL_NEWS,
+                "/company-news",
+                {"symbol": target_sym, "from": from_date, "to": to_date},
+            )
 
-    if not news:
+        def fetch_prof():
+            return finnhub_cached(f"profile:{target_sym}", TTL_PROFILE, "/stock/profile2", {"symbol": target_sym})
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            f_quote = pool.submit(fetch_quote)
+            f_rec = pool.submit(fetch_rec)
+            f_news = pool.submit(fetch_cnews)
+            f_prof = pool.submit(fetch_prof)
+            try:
+                quote = f_quote.result()
+            except Exception:
+                quote = None
+            try:
+                rec = f_rec.result()
+            except Exception:
+                rec = None
+            try:
+                raw_news = f_news.result()
+            except Exception:
+                raw_news = None
+            try:
+                profile = f_prof.result()
+            except Exception:
+                profile = None
+
+    news = []
+    if isinstance(raw_news, list) and raw_news:
+        news = [
+            {
+                "title": n.get("headline") or "Market Update",
+                "publisher": n.get("source") or "Finnhub",
+                "link": n.get("url") or "https://finnhub.io",
+                "datetime": n.get("datetime") or 0,
+            }
+            for n in raw_news[:5]
+        ]
+    elif finnhub_key():
         news = get_general_news()
 
-    try:
-        profile = finnhub_cached(f"profile:{target_sym}", TTL_PROFILE, "/stock/profile2", {"symbol": target_sym})
-    except Exception:
-        pass
+    live = bool(isinstance(quote, dict) and isinstance(quote.get("c"), (int, float)) and quote["c"] > 0)
+    if not live:
+        y_fb = fetch_yahoo_quote_fallback(symbol)
+        if y_fb and y_fb.get("quote"):
+            quote = y_fb["quote"]
+            live = True
+            if not (isinstance(profile, dict) and profile.get("name")) and y_fb.get("profile"):
+                profile = y_fb["profile"]
+
+    if not live and not finnhub_key():
+        return {"error": "FINNHUB_API_KEY not configured on server", "live": False}
 
     consensus = None
     if isinstance(rec, list) and rec:
@@ -507,7 +598,6 @@ def get_stock_bundle(symbol: str, isin: str = "", query_name: str = "") -> dict:
             "sell": int(latest.get("sell", 0)) + int(latest.get("strongSell", 0)),
         }
 
-    live = bool(isinstance(quote, dict) and isinstance(quote.get("c"), (int, float)) and quote["c"] > 0)
     return {
         "symbol": symbol,
         "resolvedSymbol": target_sym,

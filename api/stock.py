@@ -18,4 +18,4 @@ class handler(BaseHTTPRequestHandler):
         isin = (qs.get("isin", [""])[0]).strip().upper()[:20]
         name = (qs.get("name", [""])[0]).strip()[:80]
         bundle = _shared.get_stock_bundle(symbol, isin=isin, query_name=name)
-        _shared.write_json_response(self, 200, bundle, cache_seconds=30)
+        _shared.write_json_response(self, 200, bundle, cache_seconds=30 if bundle.get("live") else 0)

@@ -1905,7 +1905,7 @@
             const params = new URLSearchParams({ symbol });
             if (existing.isin) params.set('isin', existing.isin);
             if (existing.name) params.set('name', existing.name);
-            const data = await fetchJson(`/api/stock?${params.toString()}`);
+            const data = await fetchJson(`/api/stock?${params.toString()}`, {}, 20000);
 
             if (data.live && data.quote) {
               const q = data.quote;
