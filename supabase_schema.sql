@@ -60,9 +60,14 @@ create table if not exists public.user_transactions (
   sale_date date,
   sale_price_usd numeric,
   commission_usd numeric not null default 0,
+  fx_rate_sek numeric,
+  sale_fx_rate_sek numeric,
   notes text not null default '',
   created_at timestamptz not null default now()
 );
+
+alter table public.user_transactions add column if not exists fx_rate_sek numeric;
+alter table public.user_transactions add column if not exists sale_fx_rate_sek numeric;
 
 alter table public.user_transactions enable row level security;
 

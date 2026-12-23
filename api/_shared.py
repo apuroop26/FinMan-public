@@ -23,6 +23,8 @@ TTL_NEWS = 900          # 15m company & market news cache
 TTL_REC = 21600         # 6h analyst consensus cache
 TTL_PROFILE = 604800    # 7d company profile & logo cache
 TTL_FX = 3600           # 1h USD/SEK exchange rate cache
+TTL_FX_HIST = 2592000   # 30d immutable historical daily FX cache
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 _MEM_LOCK = threading.Lock()
 _MEM_CACHE: dict[str, tuple[float, object]] = {}
@@ -285,6 +287,127 @@ def get_fx_rate() -> dict:
     out = {"base": "USD", "quote": "SEK", "rate": round(default_usd_sek(), 4), "source": "fallback"}
     cache_set("fx:USD_SEK", out, 300)
     return out
+
+
+def fetch_xe_historical_usd_sek(date_str: str) -> Optional[float]:
+    """Attempt to read historical daily USD -> SEK rate from xe.com currency tables."""
+    if not _ISO_DATE_RE.match(date_str or ""):
+        return None
+    url = f"https://www.xe.com/currencytables/?from=USD&date={urllib.parse.quote(date_str)}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            if resp.status != 200:
+                return None
+            html = resp.read().decode("utf-8", errors="ignore")
+            patterns = [
+                r'"SEK"\s*:\s*([0-9]+\.[0-9]+)',
+                r'>SEK</a></th>\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>([0-9]+(?:\.[0-9]+)?)</td>',
+            ]
+            for pat in patterns:
+                m = re.search(pat, html)
+                if m:
+                    val = float(m.group(1))
+                    if 4.0 < val < 25.0:
+                        return round(val, 4)
+    except Exception:
+        return None
+    return None
+
+
+def get_fx_rate_for_date(date_str: str) -> dict:
+    """Fetch USD -> SEK conversion rate for a specific YYYY-MM-DD date (historical ECB/XE/CDN, or live if today/future)."""
+    clean_date = (date_str or "").strip()
+    if not _ISO_DATE_RE.match(clean_date):
+        return get_fx_rate()
+
+    try:
+        req_date = datetime.strptime(clean_date, "%Y-%m-%d").date()
+        today_date = datetime.now(timezone.utc).date()
+    except ValueError:
+        return get_fx_rate()
+
+    if req_date >= today_date:
+        live = get_fx_rate()
+        return {**live, "date": clean_date, "effectiveDate": today_date.isoformat(), "historical": False}
+
+    cache_key = f"fx:USD_SEK:{clean_date}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    # 1. Free ECB historical rates via Frankfurter (returns nearest prior ECB business day for weekends/holidays)
+    try:
+        frank = fetch_json(f"https://api.frankfurter.app/{urllib.parse.quote(clean_date)}?from=USD&to=SEK", timeout=6)
+        rate = frank.get("rates", {}).get("SEK") if isinstance(frank, dict) else None
+        if isinstance(rate, (int, float)) and rate > 0:
+            out = {
+                "base": "USD",
+                "quote": "SEK",
+                "date": clean_date,
+                "effectiveDate": str(frank.get("date") or clean_date),
+                "rate": round(float(rate), 4),
+                "source": "frankfurter-historical",
+                "historical": True,
+            }
+            cache_set(cache_key, out, TTL_FX_HIST)
+            return out
+    except Exception:
+        pass
+
+    # 2. XE historical currency tables
+    xe_rate = fetch_xe_historical_usd_sek(clean_date)
+    if xe_rate is not None:
+        out = {
+            "base": "USD",
+            "quote": "SEK",
+            "date": clean_date,
+            "effectiveDate": clean_date,
+            "rate": xe_rate,
+            "source": "xe.com-historical",
+            "historical": True,
+        }
+        cache_set(cache_key, out, TTL_FX_HIST)
+        return out
+
+    # 3. Currency API CDN historical snapshot
+    try:
+        cdn = fetch_json(
+            f"https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{urllib.parse.quote(clean_date)}/v1/currencies/usd.json",
+            timeout=6,
+        )
+        rate = cdn.get("usd", {}).get("sek") if isinstance(cdn, dict) else None
+        if isinstance(rate, (int, float)) and rate > 0:
+            out = {
+                "base": "USD",
+                "quote": "SEK",
+                "date": clean_date,
+                "effectiveDate": str(cdn.get("date") or clean_date),
+                "rate": round(float(rate), 4),
+                "source": "currency-api-historical",
+                "historical": True,
+            }
+            cache_set(cache_key, out, TTL_FX_HIST)
+            return out
+    except Exception:
+        pass
+
+    live = get_fx_rate()
+    return {
+        "base": "USD",
+        "quote": "SEK",
+        "date": clean_date,
+        "effectiveDate": clean_date,
+        "rate": live.get("rate", round(default_usd_sek(), 4)),
+        "source": f"{live.get('source', 'fallback')}-current",
+        "historical": False,
+    }
 
 
 def get_general_news() -> list:

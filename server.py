@@ -109,10 +109,12 @@ class LocalDevHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/fx":
-            if not RATE_LIMITER.allow(f"fx:{self.client_ip()}", limit=60):
+            if not RATE_LIMITER.allow(f"fx:{self.client_ip()}", limit=120):
                 _shared.write_json_response(self, 429, {"error": "Rate limit exceeded"})
                 return
-            _shared.write_json_response(self, 200, _shared.get_fx_rate())
+            date_str = (qs.get("date", [""])[0]).strip()
+            payload = _shared.get_fx_rate_for_date(date_str) if date_str else _shared.get_fx_rate()
+            _shared.write_json_response(self, 200, payload)
             return
 
         if path == "/api/news":

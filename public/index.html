@@ -469,7 +469,7 @@
             <span v-if="portfolioSummary.hasCostBasis"
                   class="font-mono tabular-nums"
                   :class="portfolioSummary.totalUnrealized >= 0 ? 'text-emerald-400' : 'text-red-400'">
-              · {{ formatSignedDual(portfolioSummary.totalUnrealized) }} total
+              · {{ formatSignedCurrencyDual(portfolioSummary.totalUnrealized, portfolioSummary.totalUnrealizedSek) }} total
             </span>
           </div>
         </div>
@@ -996,6 +996,9 @@
                        required
                        placeholder="245.00"
                        class="w-full h-9 bg-slate-950 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                <div v-if="Number(txForm.price) > 0" class="mt-1 text-[10px] font-mono text-sky-300/90">
+                  = {{ formatSekAtRate(txForm.price, txForm.fxRateSek || usdToSek) }} / share ({{ txForm.type === 'BUY' ? 'buy-date FX' : 'sale-date FX' }})
+                </div>
               </div>
 
               <div>
@@ -1006,6 +1009,7 @@
                   <input v-model="txForm.tradeDate"
                          type="text"
                          required
+                         @input="onTextDateInput('tradeDate')"
                          @paste="handleDatePaste($event, 'tradeDate')"
                          @blur="normalizeTxDateField('tradeDate')"
                          placeholder="2024-04-24 or 24-04-2024"
@@ -1018,13 +1022,21 @@
                       <line x1="8" y1="2" x2="8" y2="6" />
                       <line x1="3" y1="10" x2="21" y2="10" />
                     </svg>
-                    <input type="date"
-                           :value="isIsoDateString(txForm.tradeDate) ? txForm.tradeDate : ''"
-                           @input="txForm.tradeDate = $event.target.value; txFormError = ''"
-                           tabindex="-1"
-                           aria-label="Pick buying date from calendar"
-                           class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
+                      <input type="date"
+                             :value="isIsoDateString(txForm.tradeDate) ? txForm.tradeDate : ''"
+                             @input="onCalendarDateInput($event, 'tradeDate')"
+                             tabindex="-1"
+                             aria-label="Pick buying date from calendar"
+                             class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
                   </div>
+                </div>
+                <div class="mt-1 flex items-center justify-between text-[10px] font-mono">
+                  <span v-if="txFxLoading.tradeDate" class="text-sky-300 animate-pulse">Fetching FX rate for date...</span>
+                  <span v-else-if="txForm.fxRateSek" class="text-emerald-300/90">
+                    1 USD = {{ Number(txForm.fxRateSek).toFixed(4) }} SEK
+                    <span v-if="txForm.fxEffectiveDate && txForm.fxEffectiveDate !== txForm.tradeDate" class="text-slate-400">({{ txForm.fxEffectiveDate }})</span>
+                  </span>
+                  <span v-else class="text-slate-500">Auto-fetches USD→SEK for date</span>
                 </div>
               </div>
 
@@ -1041,7 +1053,7 @@
 
             <div v-if="txForm.type === 'BUY'" class="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-3">
               <label class="flex items-center gap-2 text-xs font-medium text-slate-200 cursor-pointer">
-                <input type="checkbox" v-model="txForm.isClosedLot" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-0" />
+                <input type="checkbox" v-model="txForm.isClosedLot" @change="onClosedLotToggle" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-0" />
                 <span>Already sold this lot? (Include Date of Sale &amp; Sale Price)</span>
               </label>
 
@@ -1052,6 +1064,7 @@
                     <input v-model="txForm.saleDate"
                            type="text"
                            :required="txForm.isClosedLot"
+                           @input="onTextDateInput('saleDate')"
                            @paste="handleDatePaste($event, 'saleDate')"
                            @blur="normalizeTxDateField('saleDate')"
                            placeholder="2024-04-24 or 24-04-2024"
@@ -1066,11 +1079,17 @@
                       </svg>
                       <input type="date"
                              :value="isIsoDateString(txForm.saleDate) ? txForm.saleDate : ''"
-                             @input="txForm.saleDate = $event.target.value; txFormError = ''"
+                             @input="onCalendarDateInput($event, 'saleDate')"
                              tabindex="-1"
                              aria-label="Pick sale date from calendar"
                              class="absolute inset-0 opacity-0 cursor-pointer w-full h-full" />
                     </div>
+                  </div>
+                  <div class="mt-1 flex items-center justify-between text-[10px] font-mono">
+                    <span v-if="txFxLoading.saleDate" class="text-sky-300 animate-pulse">Fetching sale-date FX...</span>
+                    <span v-else-if="txForm.saleFxRateSek" class="text-emerald-300/90">
+                      Sale FX: 1 USD = {{ Number(txForm.saleFxRateSek).toFixed(4) }} SEK
+                    </span>
                   </div>
                 </div>
                 <div>
@@ -1082,6 +1101,9 @@
                          :required="txForm.isClosedLot"
                          placeholder="275.00"
                          class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg px-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500" />
+                  <div v-if="Number(txForm.salePrice) > 0" class="mt-1 text-[10px] font-mono text-sky-300/90">
+                    = {{ formatSekAtRate(txForm.salePrice, txForm.saleFxRateSek || txForm.fxRateSek || usdToSek) }} / share (sale-date FX)
+                  </div>
                 </div>
               </div>
             </div>
@@ -1103,7 +1125,7 @@
               <div class="text-xs text-slate-400 font-mono">
                 Total Value:
                 <span class="text-white font-semibold">{{ formatCurrency((Number(txForm.shares) || 0) * (Number(txForm.price) || 0) + (Number(txForm.commission) || 0)) }}</span>
-                <span class="text-sky-300/90 ml-1">({{ formatSek((Number(txForm.shares) || 0) * (Number(txForm.price) || 0) + (Number(txForm.commission) || 0)) }})</span>
+                <span class="text-sky-300/90 ml-1">({{ formatSekAtRate((Number(txForm.shares) || 0) * (Number(txForm.price) || 0) + (Number(txForm.commission) || 0), txForm.fxRateSek || usdToSek) }})</span>
               </div>
               <div class="flex gap-2">
                 <button type="button"
@@ -1148,7 +1170,7 @@
               <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono">
                 <span class="text-slate-400">Realized P&amp;L:
                   <strong :class="totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
-                    {{ formatSignedDual(totalRealizedPnl) }}
+                    {{ formatSignedCurrencyDual(totalRealizedPnl, totalRealizedPnlSek) }}
                   </strong>
                 </span>
                 <button @click="undoDeletedTransaction"
@@ -1188,6 +1210,7 @@
                     <th class="px-3 py-2.5">Buy Date</th>
                     <th class="px-3 py-2.5">Sale Date</th>
                     <th class="px-3 py-2.5 text-right">Shares</th>
+                    <th class="px-3 py-2.5 text-right">FX (USD→SEK)</th>
                     <th class="px-3 py-2.5 text-right">Buy / Price</th>
                     <th class="px-3 py-2.5 text-right">Sale Price</th>
                     <th class="px-3 py-2.5 text-right">P&amp;L</th>
@@ -1207,14 +1230,18 @@
                     <td class="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap">{{ tx.type === 'SELL' ? '—' : (tx.tradeDate || '—') }}</td>
                     <td class="px-3 py-2.5 font-mono text-slate-300 whitespace-nowrap">{{ tx.type === 'SELL' ? (tx.tradeDate || '—') : (tx.saleDate || 'Open') }}</td>
                     <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums">{{ tx.shares }}</td>
+                    <td class="px-3 py-2.5 font-mono text-right text-slate-300 tabular-nums whitespace-nowrap">
+                      <div>{{ tx.fxRateSek ? Number(tx.fxRateSek).toFixed(4) : Number(usdToSek).toFixed(4) }}</div>
+                      <div v-if="tx.saleDate && tx.saleFxRateSek" class="text-[10px] text-violet-300/80">Sale: {{ Number(tx.saleFxRateSek).toFixed(4) }}</div>
+                    </td>
                     <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums whitespace-nowrap">
                       <div>{{ formatCurrency(tx.price) }}</div>
-                      <div class="text-[10px] text-slate-400">{{ formatSek(tx.price) }}</div>
+                      <div class="text-[10px] text-slate-400">{{ formatSekAtRate(tx.price, tx.fxRateSek || usdToSek) }}</div>
                     </td>
                     <td class="px-3 py-2.5 font-mono text-right text-slate-200 tabular-nums whitespace-nowrap">
                       <template v-if="tx.salePrice">
                         <div>{{ formatCurrency(tx.salePrice) }}</div>
-                        <div class="text-[10px] text-slate-400">{{ formatSek(tx.salePrice) }}</div>
+                        <div class="text-[10px] text-slate-400">{{ formatSekAtRate(tx.salePrice, tx.saleFxRateSek || tx.fxRateSek || usdToSek) }}</div>
                       </template>
                       <template v-else>—</template>
                     </td>
@@ -1222,7 +1249,7 @@
                         :class="txPnl(tx) >= 0 ? 'text-emerald-400' : 'text-red-400'">
                       <template v-if="txPnl(tx) !== null">
                         <div>{{ txPnl(tx) >= 0 ? '+' : '' }}{{ formatCurrency(txPnl(tx)) }}</div>
-                        <div class="text-[10px] opacity-85">{{ txPnl(tx) >= 0 ? '+' : '' }}{{ formatSek(txPnl(tx)) }}</div>
+                        <div class="text-[10px] opacity-85">{{ formatSignedSekValue(txPnlSek(tx)) }}</div>
                       </template>
                       <template v-else>—</template>
                     </td>
@@ -1434,6 +1461,93 @@
         const todayIso = () => new Date().toISOString().slice(0, 10);
 
         const isIsoDateString = (val) => /^\d{4}-\d{2}-\d{2}$/.test(String(val || ''));
+        const historicalFxCache = {};
+        const txFxLoading = ref({ tradeDate: false, saleDate: false });
+
+        const fetchFxRateForDate = async (dateStr) => {
+          const clean = String(dateStr || '').trim();
+          if (!isIsoDateString(clean)) {
+            return { rate: Number(usdToSek.value) || 10.85, effectiveDate: clean, source: 'fallback' };
+          }
+          if (historicalFxCache[clean]) return historicalFxCache[clean];
+          try {
+            const res = await fetchJson(`/api/fx?date=${encodeURIComponent(clean)}`, {}, 8000);
+            if (typeof res?.rate === 'number' && res.rate > 0) {
+              const info = {
+                rate: Number(res.rate),
+                effectiveDate: res.effectiveDate || clean,
+                source: res.source || 'fx'
+              };
+              historicalFxCache[clean] = info;
+              return info;
+            }
+          } catch {}
+          return { rate: Number(usdToSek.value) || 10.85, effectiveDate: clean, source: 'fallback' };
+        };
+
+        const syncFormFxForDate = async (field) => {
+          const dateStr = txForm.value[field];
+          if (!isIsoDateString(dateStr)) return;
+          txFxLoading.value[field] = true;
+          try {
+            const info = await fetchFxRateForDate(dateStr);
+            if (txForm.value[field] === dateStr) {
+              if (field === 'tradeDate') {
+                txForm.value.fxRateSek = info.rate;
+                txForm.value.fxEffectiveDate = info.effectiveDate || dateStr;
+              } else if (field === 'saleDate') {
+                txForm.value.saleFxRateSek = info.rate;
+              }
+            }
+          } finally {
+            txFxLoading.value[field] = false;
+          }
+        };
+
+        const onCalendarDateInput = (event, field) => {
+          txForm.value[field] = event.target.value;
+          txFormError.value = '';
+          syncFormFxForDate(field);
+        };
+
+        let typedDateTimers = {};
+        const onTextDateInput = (field) => {
+          if (typedDateTimers[field]) clearTimeout(typedDateTimers[field]);
+          typedDateTimers[field] = setTimeout(() => {
+            const raw = String(txForm.value[field] || '').trim();
+            if (raw.length < 8) return;
+            const parsed = parseFlexibleDate(raw);
+            if (parsed) {
+              syncFormFxForDateForValue(field, parsed);
+            }
+          }, 220);
+        };
+
+        const syncFormFxForDateForValue = async (field, dateStr) => {
+          if (!isIsoDateString(dateStr)) return;
+          txFxLoading.value[field] = true;
+          try {
+            const info = await fetchFxRateForDate(dateStr);
+            const currentParsed = parseFlexibleDate(txForm.value[field]);
+            if (txForm.value[field] === dateStr || currentParsed === dateStr) {
+              if (field === 'tradeDate') {
+                txForm.value.fxRateSek = info.rate;
+                txForm.value.fxEffectiveDate = info.effectiveDate || dateStr;
+              } else if (field === 'saleDate') {
+                txForm.value.saleFxRateSek = info.rate;
+              }
+            }
+          } finally {
+            txFxLoading.value[field] = false;
+          }
+        };
+
+        const onClosedLotToggle = () => {
+          if (txForm.value.isClosedLot) {
+            const parsed = parseFlexibleDate(txForm.value.saleDate);
+            if (parsed) syncFormFxForDateForValue('saleDate', parsed);
+          }
+        };
 
         const parseFlexibleDate = (raw) => {
           const s = String(raw || '').trim();
@@ -1525,6 +1639,7 @@
             event.preventDefault();
             txForm.value[field] = parsed;
             txFormError.value = '';
+            syncFormFxForDate(field);
           }
         };
 
@@ -1535,6 +1650,7 @@
           if (parsed) {
             txForm.value[field] = parsed;
             txFormError.value = '';
+            syncFormFxForDate(field);
           }
         };
         const txForm = ref({
@@ -1544,8 +1660,11 @@
           shares: 10,
           price: '',
           tradeDate: todayIso(),
+          fxRateSek: null,
+          fxEffectiveDate: '',
           isClosedLot: false,
           saleDate: todayIso(),
+          saleFxRateSek: null,
           salePrice: '',
           commission: 0,
           notes: ''
@@ -1585,13 +1704,33 @@
           }).format(val);
         };
 
-        const formatSek = (usdVal) => {
+        const formatSekAtRate = (usdVal, rate) => {
           if (usdVal === null || usdVal === undefined || isNaN(usdVal)) return '—';
-          const sek = Number(usdVal) * (Number(usdToSek.value) || 10.85);
+          const sek = Number(usdVal) * (Number(rate) || Number(usdToSek.value) || 10.85);
           return `${new Intl.NumberFormat('en-US', {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2
           }).format(sek)} SEK`;
+        };
+
+        const formatSek = (usdVal) => formatSekAtRate(usdVal, usdToSek.value);
+
+        const formatSignedSekValue = (sekVal) => {
+          if (sekVal === null || sekVal === undefined || isNaN(sekVal)) return '—';
+          const sign = sekVal >= 0 ? '+' : '-';
+          return `${sign}${new Intl.NumberFormat('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          }).format(Math.abs(sekVal))} SEK`;
+        };
+
+        const formatSignedCurrencyDual = (usdVal, sekVal) => {
+          if (usdVal === null || usdVal === undefined || isNaN(usdVal)) return '—';
+          const signUsd = usdVal >= 0 ? '+' : '-';
+          const sekText = (sekVal !== null && sekVal !== undefined && !isNaN(sekVal))
+            ? formatSignedSekValue(sekVal)
+            : `${usdVal >= 0 ? '+' : '-'}${formatSek(Math.abs(usdVal))}`;
+          return `${signUsd}${formatCurrency(Math.abs(usdVal))} (${sekText})`;
         };
 
         const formatSignedDual = (usdVal) => {
@@ -1828,6 +1967,14 @@
           };
         };
 
+        const TX_BASE_COLS = 'id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes';
+        const TX_FX_COLS = `${TX_BASE_COLS}, fx_rate_sek, sale_fx_rate_sek`;
+
+        const isMissingFxColumnError = (err) => {
+          const msg = String(err?.message || '').toLowerCase();
+          return err?.code === '42703' || err?.code === 'PGRST204' || msg.includes('fx_rate_sek');
+        };
+
         const txFromDbRow = (row) => ({
           id: row.id,
           assetClass: row.asset_class === 'FUND' ? 'FUND' : 'STOCK',
@@ -1836,25 +1983,69 @@
           shares: Number(row.shares) || 0,
           price: Number(row.price_usd) || 0,
           tradeDate: row.trade_date || '',
+          fxRateSek: row.fx_rate_sek !== null && row.fx_rate_sek !== undefined ? Number(row.fx_rate_sek) : null,
           saleDate: row.sale_date || '',
+          saleFxRateSek: row.sale_fx_rate_sek !== null && row.sale_fx_rate_sek !== undefined ? Number(row.sale_fx_rate_sek) : null,
           salePrice: row.sale_price_usd !== null && row.sale_price_usd !== undefined ? Number(row.sale_price_usd) : null,
           commission: Number(row.commission_usd) || 0,
           notes: row.notes || ''
         });
 
-        const txToDbRow = (entry, userId) => ({
-          user_id: userId,
-          asset_class: entry.assetClass === 'FUND' ? 'FUND' : 'STOCK',
-          symbol: entry.symbol,
-          tx_type: entry.type === 'SELL' ? 'SELL' : 'BUY',
-          shares: Number(entry.shares) || 0,
-          price_usd: Number(entry.price) || 0,
-          trade_date: entry.tradeDate || todayIso(),
-          sale_date: entry.saleDate || null,
-          sale_price_usd: entry.salePrice !== null && entry.salePrice !== undefined && entry.salePrice !== '' ? Number(entry.salePrice) : null,
-          commission_usd: Number(entry.commission) || 0,
-          notes: entry.notes || ''
-        });
+        const txToDbRow = (entry, userId, includeFx = true) => {
+          const base = {
+            user_id: userId,
+            asset_class: entry.assetClass === 'FUND' ? 'FUND' : 'STOCK',
+            symbol: entry.symbol,
+            tx_type: entry.type === 'SELL' ? 'SELL' : 'BUY',
+            shares: Number(entry.shares) || 0,
+            price_usd: Number(entry.price) || 0,
+            trade_date: entry.tradeDate || todayIso(),
+            sale_date: entry.saleDate || null,
+            sale_price_usd: entry.salePrice !== null && entry.salePrice !== undefined && entry.salePrice !== '' ? Number(entry.salePrice) : null,
+            commission_usd: Number(entry.commission) || 0,
+            notes: entry.notes || ''
+          };
+          if (includeFx) {
+            base.fx_rate_sek = entry.fxRateSek !== null && entry.fxRateSek !== undefined && Number(entry.fxRateSek) > 0 ? Number(entry.fxRateSek) : null;
+            base.sale_fx_rate_sek = entry.saleFxRateSek !== null && entry.saleFxRateSek !== undefined && Number(entry.saleFxRateSek) > 0 ? Number(entry.saleFxRateSek) : null;
+          }
+          return base;
+        };
+
+        const insertTxWithFallback = async (entries, single = false) => {
+          const uid = currentUser.value.id;
+          const rowsFx = Array.isArray(entries) ? entries.map(e => txToDbRow(e, uid, true)) : txToDbRow(entries, uid, true);
+          let q = supabaseClient.from('user_transactions').insert(rowsFx).select(TX_FX_COLS);
+          let res = single ? await q.single() : await q;
+          if (res.error && isMissingFxColumnError(res.error)) {
+            const rowsBase = Array.isArray(entries) ? entries.map(e => txToDbRow(e, uid, false)) : txToDbRow(entries, uid, false);
+            q = supabaseClient.from('user_transactions').insert(rowsBase).select(TX_BASE_COLS);
+            res = single ? await q.single() : await q;
+          }
+          return res;
+        };
+
+        const backfillTransactionFxRates = async (list) => {
+          const neededDates = new Set();
+          for (const tx of list) {
+            if ((!tx.fxRateSek || Number(tx.fxRateSek) <= 0) && isIsoDateString(tx.tradeDate)) {
+              neededDates.add(tx.tradeDate);
+            }
+            if (tx.saleDate && (!tx.saleFxRateSek || Number(tx.saleFxRateSek) <= 0) && isIsoDateString(tx.saleDate)) {
+              neededDates.add(tx.saleDate);
+            }
+          }
+          if (!neededDates.size) return;
+          await Promise.all([...neededDates].map(d => fetchFxRateForDate(d)));
+          for (const tx of list) {
+            if ((!tx.fxRateSek || Number(tx.fxRateSek) <= 0) && historicalFxCache[tx.tradeDate]) {
+              tx.fxRateSek = historicalFxCache[tx.tradeDate].rate;
+            }
+            if (tx.saleDate && (!tx.saleFxRateSek || Number(tx.saleFxRateSek) <= 0) && historicalFxCache[tx.saleDate]) {
+              tx.saleFxRateSek = historicalFxCache[tx.saleDate].rate;
+            }
+          }
+        };
 
         const upsertHoldingInSupabase = async (stock) => {
           if (!supabaseClient || !currentUser.value || !stock?.symbol) return;
@@ -1950,30 +2141,40 @@
         const positionStats = (stock) => {
           const txs = transactions.value.filter(t => t.symbol === stock.symbol);
           if (!txs.length) {
-            return { hasTx: false, netShares: Number(stock.shares) || 0, avgCost: 0, totalCost: 0, unrealizedGain: 0, unrealizedGainPct: 0, realizedGain: 0 };
+            return { hasTx: false, netShares: Number(stock.shares) || 0, avgCost: 0, totalCost: 0, unrealizedGain: 0, unrealizedGainSek: 0, unrealizedGainPct: 0, realizedGain: 0, realizedGainSek: 0 };
           }
           let openShares = 0;
           let openCost = 0;
+          let openCostSek = 0;
           let realizedGain = 0;
+          let realizedGainSek = 0;
+          const curFx = Number(usdToSek.value) || 10.85;
 
           const ordered = [...txs].sort((a, b) => (a.tradeDate || '').localeCompare(b.tradeDate || ''));
           for (const tx of ordered) {
             const qty = Number(tx.shares) || 0;
             const px = Number(tx.price) || 0;
             const fee = Number(tx.commission) || 0;
+            const buyFx = Number(tx.fxRateSek) || curFx;
             if (tx.type === 'BUY') {
               if (tx.saleDate && tx.salePrice !== '' && tx.salePrice !== null && !isNaN(Number(tx.salePrice))) {
+                const sellFx = Number(tx.saleFxRateSek) || buyFx;
                 realizedGain += (Number(tx.salePrice) - px) * qty - fee;
+                realizedGainSek += (Number(tx.salePrice) * sellFx - px * buyFx) * qty - fee * buyFx;
               } else {
                 openShares += qty;
                 openCost += qty * px + fee;
+                openCostSek += (qty * px + fee) * buyFx;
               }
             } else if (tx.type === 'SELL') {
               const avg = openShares > 0 ? openCost / openShares : 0;
+              const avgSek = openShares > 0 ? openCostSek / openShares : 0;
               const soldQty = Math.min(qty, openShares > 0 ? openShares : qty);
               realizedGain += (px - avg) * qty - fee;
+              realizedGainSek += (px * buyFx - avgSek) * qty - fee * buyFx;
               if (openShares > 0) {
                 openCost = Math.max(0, openCost - avg * soldQty);
+                openCostSek = Math.max(0, openCostSek - avgSek * soldQty);
                 openShares = Math.max(0, openShares - soldQty);
               }
             }
@@ -1982,9 +2183,10 @@
           const avgCost = openShares > 0 ? openCost / openShares : 0;
           const mktVal = openShares * (stock.currentPrice || 0);
           const unrealizedGain = mktVal - openCost;
+          const unrealizedGainSek = mktVal * curFx - openCostSek;
           const unrealizedGainPct = openCost > 0 ? (unrealizedGain / openCost) * 100 : 0;
 
-          return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, unrealizedGain, unrealizedGainPct, realizedGain };
+          return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, unrealizedGain, unrealizedGainSek, unrealizedGainPct, realizedGain, realizedGainSek };
         };
 
         const syncSharesFromTransactions = async (persist = true) => {
@@ -2035,6 +2237,8 @@
             }
           }
           showImportModal.value = true;
+          txFormError.value = '';
+          syncFormFxForDate('tradeDate');
         };
 
         const fillCurrentPriceForTx = () => {
@@ -2070,6 +2274,17 @@
             txForm.value.saleDate = parsedSaleDate;
           }
 
+          const tradeFxInfo = await fetchFxRateForDate(parsedTradeDate);
+          const resolvedFx = tradeFxInfo?.rate || Number(txForm.value.fxRateSek) || Number(usdToSek.value) || 10.85;
+          txForm.value.fxRateSek = resolvedFx;
+
+          let resolvedSaleFx = null;
+          if (txForm.value.type === 'BUY' && txForm.value.isClosedLot) {
+            const saleFxInfo = await fetchFxRateForDate(parsedSaleDate);
+            resolvedSaleFx = saleFxInfo?.rate || Number(txForm.value.saleFxRateSek) || resolvedFx;
+            txForm.value.saleFxRateSek = resolvedSaleFx;
+          }
+
           const assetClass = txForm.value.assetClass || (activeAssetTab.value === 'funds' ? 'FUND' : 'STOCK');
           let entry = {
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -2079,23 +2294,25 @@
             shares: qty,
             price: px,
             tradeDate: parsedTradeDate,
+            fxRateSek: resolvedFx,
             saleDate: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? parsedSaleDate : '',
+            saleFxRateSek: resolvedSaleFx,
             salePrice: txForm.value.type === 'BUY' && txForm.value.isClosedLot ? (Number(txForm.value.salePrice) || 0) : null,
             commission: Number(txForm.value.commission) || 0,
             notes: (txForm.value.notes || '').trim()
           };
 
           if (supabaseClient && currentUser.value) {
-            const { data, error } = await supabaseClient
-              .from('user_transactions')
-              .insert(txToDbRow(entry, currentUser.value.id))
-              .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes')
-              .single();
+            const { data, error } = await insertTxWithFallback(entry, true);
             if (error) {
               connectionNotice.value = `Could not save transaction: ${error.message}`;
               return;
             }
-            if (data) entry = txFromDbRow(data);
+            if (data) {
+              entry = txFromDbRow(data);
+              if (!entry.fxRateSek) entry.fxRateSek = resolvedFx;
+              if (entry.saleDate && !entry.saleFxRateSek) entry.saleFxRateSek = resolvedSaleFx;
+            }
           }
 
           transactions.value.unshift(entry);
@@ -2136,17 +2353,17 @@
           try {
             let restored = { ...txToRestore };
             if (supabaseClient && currentUser.value) {
-              const { data, error } = await supabaseClient
-                .from('user_transactions')
-                .insert(txToDbRow(txToRestore, currentUser.value.id))
-                .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes')
-                .single();
+              const { data, error } = await insertTxWithFallback(txToRestore, true);
               if (error) {
                 deletedTxHistory.value.push(txToRestore);
                 connectionNotice.value = `Could not undo transaction delete: ${error.message}`;
                 return;
               }
-              if (data) restored = txFromDbRow(data);
+              if (data) {
+                restored = txFromDbRow(data);
+                if (!restored.fxRateSek && txToRestore.fxRateSek) restored.fxRateSek = txToRestore.fxRateSek;
+                if (!restored.saleFxRateSek && txToRestore.saleFxRateSek) restored.saleFxRateSek = txToRestore.saleFxRateSek;
+              }
             }
             transactions.value.unshift(restored);
             await syncSharesFromTransactions(true);
@@ -2232,6 +2449,20 @@
           return null;
         };
 
+        const txPnlSek = (tx) => {
+          const buyFx = Number(tx.fxRateSek) || Number(usdToSek.value) || 10.85;
+          if (tx.type === 'BUY' && tx.saleDate && tx.salePrice !== null && tx.salePrice !== '') {
+            const sellFx = Number(tx.saleFxRateSek) || buyFx;
+            return (Number(tx.salePrice) * sellFx - Number(tx.price) * buyFx) * Number(tx.shares) - (Number(tx.commission) || 0) * buyFx;
+          }
+          const stock = stocks.value.find(s => s.symbol === tx.symbol) || funds.value.find(s => s.symbol === tx.symbol);
+          if (tx.type === 'BUY' && stock && !tx.saleDate && stock.currentPrice > 0) {
+            const curFx = Number(usdToSek.value) || 10.85;
+            return (stock.currentPrice * curFx - Number(tx.price) * buyFx) * Number(tx.shares) - (Number(tx.commission) || 0) * buyFx;
+          }
+          return null;
+        };
+
         const txBadgeClass = (tx) => {
           if (tx.saleDate) return 'bg-violet-500/20 text-violet-300 border border-violet-500/35';
           if (tx.type === 'BUY') return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35';
@@ -2242,8 +2473,12 @@
           return [...stocks.value, ...funds.value].reduce((acc, s) => acc + positionStats(s).realizedGain, 0);
         });
 
+        const totalRealizedPnlSek = computed(() => {
+          return [...stocks.value, ...funds.value].reduce((acc, s) => acc + positionStats(s).realizedGainSek, 0);
+        });
+
         const downloadTransactionsCsv = () => {
-          const cols = ['Date','AssetClass','Symbol','Type','Shares','PriceUSD','CommissionUSD','SaleDate','SalePriceUSD','Notes'];
+          const cols = ['Date','AssetClass','Symbol','Type','Shares','PriceUSD','FxRateSEK','CommissionUSD','SaleDate','SalePriceUSD','SaleFxRateSEK','Notes'];
           const esc = (v) => {
             const s = String(v ?? '');
             return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -2257,9 +2492,11 @@
               tx.type || 'BUY',
               tx.shares,
               tx.price,
+              tx.fxRateSek ?? '',
               tx.commission || 0,
               tx.saleDate || '',
               tx.salePrice ?? '',
+              tx.saleFxRateSek ?? '',
               tx.notes || ''
             ].map(esc).join(','));
           }
@@ -2439,18 +2676,22 @@
             }
 
             if (importedTxs.length) {
+              await backfillTransactionFxRates(importedTxs);
               let insertedRows = importedTxs;
               if (supabaseClient && currentUser.value) {
-                const payload = importedTxs.map(t => txToDbRow(t, currentUser.value.id));
-                const { data, error } = await supabaseClient
-                  .from('user_transactions')
-                  .insert(payload)
-                  .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes');
+                const { data, error } = await insertTxWithFallback(importedTxs, false);
                 if (error) {
                   connectionNotice.value = `CSV transaction upload failed: ${error.message}`;
                   return;
                 }
-                if (Array.isArray(data)) insertedRows = data.map(txFromDbRow);
+                if (Array.isArray(data)) {
+                  insertedRows = data.map((row, idx) => {
+                    const mapped = txFromDbRow(row);
+                    if (!mapped.fxRateSek && importedTxs[idx]?.fxRateSek) mapped.fxRateSek = importedTxs[idx].fxRateSek;
+                    if (!mapped.saleFxRateSek && importedTxs[idx]?.saleFxRateSek) mapped.saleFxRateSek = importedTxs[idx].saleFxRateSek;
+                    return mapped;
+                  });
+                }
               }
               transactions.value = [...insertedRows, ...transactions.value];
               await syncSharesFromTransactions(true);
@@ -2486,6 +2727,7 @@
           let totalValue = 0;
           let totalOpenValue = 0;
           let totalUnrealized = 0;
+          let totalUnrealizedSek = 0;
           let hasCostBasis = false;
           let sumBuy = 0, sumHold = 0, sumSell = 0;
 
@@ -2497,6 +2739,7 @@
             if (stats.hasTx) {
               hasCostBasis = true;
               totalUnrealized += stats.unrealizedGain;
+              totalUnrealizedSek += stats.unrealizedGainSek;
             }
             sumBuy += s.consensus?.buy || 0;
             sumHold += s.consensus?.hold || 0;
@@ -2519,7 +2762,7 @@
           else if (avgSellPct > avgBuyPct) { consensusLabel = 'Bearish / Trim'; consensusColor = 'text-red-400'; }
           else if (avgHoldPct > avgBuyPct) { consensusLabel = 'Neutral Hold'; consensusColor = 'text-yellow-400'; }
 
-          return { totalValue, dayDelta, dayDeltaPct, totalUnrealized, hasCostBasis, avgBuyPct, avgHoldPct, avgSellPct, consensusLabel, consensusColor };
+          return { totalValue, dayDelta, dayDeltaPct, totalUnrealized, totalUnrealizedSek, hasCostBasis, avgBuyPct, avgHoldPct, avgSellPct, consensusLabel, consensusColor };
         });
 
         const dataStatusLabel = computed(() => {
@@ -2748,19 +2991,25 @@
           const uid = currentUser.value.id;
           activeLoadedUserId = uid;
           loadingPortfolioPromise = (async () => {
-            const [holdingsRes, txRes] = await Promise.all([
-              supabaseClient
-                .from('user_holdings')
-                .select('asset_class, symbol, name, isin, shares')
-                .eq('user_id', uid)
-                .order('created_at', { ascending: true }),
-              supabaseClient
+            let txRes = await supabaseClient
+              .from('user_transactions')
+              .select(`${TX_FX_COLS}, created_at`)
+              .eq('user_id', uid)
+              .order('trade_date', { ascending: false })
+              .order('created_at', { ascending: false });
+            if (txRes.error && isMissingFxColumnError(txRes.error)) {
+              txRes = await supabaseClient
                 .from('user_transactions')
-                .select('id, asset_class, symbol, tx_type, shares, price_usd, trade_date, sale_date, sale_price_usd, commission_usd, notes, created_at')
+                .select(`${TX_BASE_COLS}, created_at`)
                 .eq('user_id', uid)
                 .order('trade_date', { ascending: false })
-                .order('created_at', { ascending: false })
-            ]);
+                .order('created_at', { ascending: false });
+            }
+            const holdingsRes = await supabaseClient
+              .from('user_holdings')
+              .select('asset_class, symbol, name, isin, shares')
+              .eq('user_id', uid)
+              .order('created_at', { ascending: true });
 
             if (holdingsRes.error) {
               connectionNotice.value = `Could not load your saved holdings: ${holdingsRes.error.message}`;
@@ -2773,6 +3022,7 @@
             const loadedTxs = Array.isArray(txRes.data) ? txRes.data.map(txFromDbRow) : [];
 
             transactions.value = loadedTxs;
+            backfillTransactionFxRates(transactions.value);
             stocks.value = loadedHoldings
               .filter(h => h.asset_class !== 'FUND')
               .map(h => createBlankHolding(h.symbol, Number(h.shares) || 0, { name: h.name || h.symbol, isin: h.isin || '', assetClass: 'STOCK' }));
@@ -2966,13 +3216,18 @@
           isClearingTx,
           txForm,
           txFormError,
+          txFxLoading,
           isIsoDateString,
           parseFlexibleDate,
+          onCalendarDateInput,
+          onTextDateInput,
+          onClosedLotToggle,
           handleDatePaste,
           normalizeTxDateField,
           allTxSymbols,
           filteredTransactions,
           totalRealizedPnl,
+          totalRealizedPnlSek,
           stockTxCount,
           openPortfolioModal,
           fillCurrentPriceForTx,
@@ -2983,6 +3238,7 @@
           closeClearTxConfirm,
           clearAllTransactions,
           txPnl,
+          txPnlSek,
           txBadgeClass,
           downloadTransactionsCsv,
           showSettingsModal,
@@ -3001,6 +3257,9 @@
           dataStatusDotClass,
           formatCurrency,
           formatSek,
+          formatSekAtRate,
+          formatSignedSekValue,
+          formatSignedCurrencyDual,
           formatSignedDual,
           getFallbackLogoSvg,
           priceDirection,
