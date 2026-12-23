@@ -695,6 +695,33 @@
                     </span>
                   </div>
                 </div>
+
+                <!-- Overall P&L Row (below Today's Opening Price) -->
+                <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-800/80 text-xs">
+                  <div>
+                    <span class="text-slate-400 block text-[11px]">Overall P&amp;L</span>
+                    <span class="text-[10px] text-slate-500 font-mono">Since purchase</span>
+                  </div>
+                  <div class="text-right font-mono tabular-nums" v-if="stockOverallPnl(stock).hasTx">
+                    <template v-if="stockOverallPnl(stock).ready">
+                      <span class="font-semibold block"
+                            :class="stockOverallPnl(stock).isPositive ? 'text-emerald-400' : 'text-red-400'">
+                        {{ stockOverallPnl(stock).usdText }}
+                      </span>
+                      <span class="text-[11px] opacity-85 block"
+                            :class="stockOverallPnl(stock).isPositive ? 'text-emerald-400' : 'text-red-400'">
+                        {{ stockOverallPnl(stock).sekText }}
+                      </span>
+                    </template>
+                    <span v-else class="text-[11px] text-slate-500">Waiting for quote...</span>
+                  </div>
+                  <button v-else
+                          type="button"
+                          @click="openPortfolioModal(stock.symbol, 'add')"
+                          class="text-[11px] font-mono text-sky-400 hover:text-sky-300 underline">
+                    + Add buy price
+                  </button>
+                </div>
               </div>
 
               <!-- ANALYST CONSENSUS (Buy, Hold, Sell Stacked Vertically) -->
@@ -2151,11 +2178,12 @@
         const positionStats = (stock) => {
           const txs = transactions.value.filter(t => t.symbol === stock.symbol);
           if (!txs.length) {
-            return { hasTx: false, netShares: Number(stock.shares) || 0, avgCost: 0, totalCost: 0, unrealizedGain: 0, unrealizedGainSek: 0, unrealizedGainPct: 0, realizedGain: 0, realizedGainSek: 0 };
+            return { hasTx: false, netShares: Number(stock.shares) || 0, avgCost: 0, totalCost: 0, grossBuyCost: 0, unrealizedGain: 0, unrealizedGainSek: 0, unrealizedGainPct: 0, realizedGain: 0, realizedGainSek: 0, overallGain: 0, overallGainSek: 0, overallGainPct: 0 };
           }
           let openShares = 0;
           let openCost = 0;
           let openCostSek = 0;
+          let grossBuyCost = 0;
           let realizedGain = 0;
           let realizedGainSek = 0;
           const curFx = Number(usdToSek.value) || 10.85;
@@ -2167,6 +2195,7 @@
             const fee = Number(tx.commission) || 0;
             const buyFx = Number(tx.fxRateSek) || curFx;
             if (tx.type === 'BUY') {
+              grossBuyCost += qty * px + fee;
               if (tx.saleDate && tx.salePrice !== '' && tx.salePrice !== null && !isNaN(Number(tx.salePrice))) {
                 const sellFx = Number(tx.saleFxRateSek) || buyFx;
                 realizedGain += (Number(tx.salePrice) - px) * qty - fee;
@@ -2195,8 +2224,30 @@
           const unrealizedGain = mktVal - openCost;
           const unrealizedGainSek = mktVal * curFx - openCostSek;
           const unrealizedGainPct = openCost > 0 ? (unrealizedGain / openCost) * 100 : 0;
+          const overallGain = unrealizedGain + realizedGain;
+          const overallGainSek = unrealizedGainSek + realizedGainSek;
+          const overallGainPct = grossBuyCost > 0 ? (overallGain / grossBuyCost) * 100 : 0;
 
-          return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, unrealizedGain, unrealizedGainSek, unrealizedGainPct, realizedGain, realizedGainSek };
+          return { hasTx: true, netShares: openShares, avgCost, totalCost: openCost, grossBuyCost, unrealizedGain, unrealizedGainSek, unrealizedGainPct, realizedGain, realizedGainSek, overallGain, overallGainSek, overallGainPct };
+        };
+
+        const stockOverallPnl = (stock) => {
+          const stats = positionStats(stock);
+          if (!stats.hasTx) return { hasTx: false, ready: false };
+          if (stats.netShares > 0 && !(Number(stock.currentPrice) > 0)) {
+            return { hasTx: true, ready: false };
+          }
+          const usd = stats.overallGain;
+          const sek = stats.overallGainSek;
+          const pct = stats.overallGainPct;
+          const sign = usd >= 0 ? '+' : '-';
+          return {
+            hasTx: true,
+            ready: true,
+            isPositive: usd >= 0,
+            usdText: `${sign}${formatCurrency(Math.abs(usd))} (${sign}${Math.abs(pct).toFixed(2)}%)`,
+            sekText: formatSignedSekValue(sek)
+          };
         };
 
         const syncSharesFromTransactions = async (persist = true) => {
@@ -3243,6 +3294,8 @@
           totalRealizedPnl,
           totalRealizedPnlSek,
           stockTxCount,
+          positionStats,
+          stockOverallPnl,
           openPortfolioModal,
           fillCurrentPriceForTx,
           saveTransaction,
