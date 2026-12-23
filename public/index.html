@@ -1144,35 +1144,13 @@
           <!-- TAB 2: Transactions & Lots Ledger -->
           <div v-else-if="portfolioTab === 'ledger'" class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="text-xs text-slate-400">Filter:</span>
-                <select v-model="txFilterSymbol"
-                        class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none">
-                  <option value="ALL">All Tickers ({{ transactions.length }})</option>
-                  <option v-for="sym in allTxSymbols" :key="sym" :value="sym">{{ sym }}</option>
-                </select>
-                <span class="text-xs text-slate-400 ml-1">Sort:</span>
-                <select v-model="txSortMode"
-                        class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none">
-                  <option value="date-desc">Date (Descending)</option>
-                  <option value="date-asc">Date (Ascending)</option>
-                  <option value="symbol-asc">Ticker (A → Z)</option>
-                  <option value="symbol-desc">Ticker (Z → A)</option>
-                </select>
-                <button type="button"
-                        @click="toggleTxDateSort"
-                        title="Toggle date sort ascending / descending"
-                        class="px-2 py-1 rounded-lg border text-[11px] font-mono transition"
-                        :class="txSortMode.startsWith('date-') ? 'bg-sky-500/15 text-sky-300 border-sky-500/35 hover:bg-sky-500/25' : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'">
-                  {{ txSortMode === 'date-asc' ? '↑ Date Asc' : '↓ Date Desc' }}
-                </button>
+              <div class="text-xs font-mono text-slate-400">
+                Realized P&amp;L:
+                <strong :class="totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
+                  {{ formatSignedCurrencyDual(totalRealizedPnl, totalRealizedPnlSek) }}
+                </strong>
               </div>
               <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-mono">
-                <span class="text-slate-400">Realized P&amp;L:
-                  <strong :class="totalRealizedPnl >= 0 ? 'text-emerald-400' : 'text-red-400'">
-                    {{ formatSignedCurrencyDual(totalRealizedPnl, totalRealizedPnlSek) }}
-                  </strong>
-                </span>
                 <button @click="undoDeletedTransaction"
                         :disabled="!deletedTxHistory.length || isUndoingTx"
                         :title="deletedTxHistory.length ? 'Restore last deleted transaction' : 'No deleted transaction to undo'"
@@ -1192,7 +1170,7 @@
               </div>
             </div>
 
-            <div v-if="!filteredTransactions.length" class="rounded-xl border border-dashed border-slate-700 p-8 text-center space-y-2">
+            <div v-if="!transactions.length" class="rounded-xl border border-dashed border-slate-700 p-8 text-center space-y-2">
               <p class="text-sm font-medium text-slate-300">No transactions recorded yet</p>
               <p class="text-xs text-slate-500">Add your buy/sell lots with purchase &amp; sale dates in the "+ Add Transaction" tab, or import a CSV.</p>
               <button @click="portfolioTab = 'add'"
@@ -1205,20 +1183,52 @@
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-950/90 text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>
-                    <th class="px-3 py-2.5">Symbol</th>
-                    <th class="px-3 py-2.5">Type</th>
-                    <th class="px-3 py-2.5">Buy Date</th>
-                    <th class="px-3 py-2.5">Sale Date</th>
-                    <th class="px-3 py-2.5 text-right">Shares</th>
-                    <th class="px-3 py-2.5 text-right">FX (USD→SEK)</th>
-                    <th class="px-3 py-2.5 text-right">Buy / Price</th>
-                    <th class="px-3 py-2.5 text-right">Sale Price</th>
-                    <th class="px-3 py-2.5 text-right">P&amp;L</th>
-                    <th class="px-3 py-2.5">Notes</th>
-                    <th class="px-3 py-2.5 text-right"></th>
+                    <th class="px-3 py-2.5 align-top">
+                      <div class="flex flex-col gap-1">
+                        <button type="button"
+                                @click="toggleTxSymbolSort"
+                                title="Sort alphabetically by ticker"
+                                class="inline-flex items-center gap-1 uppercase tracking-wider font-semibold hover:text-white transition text-left"
+                                :class="txSortMode.startsWith('symbol-') ? 'text-sky-300' : 'text-slate-300'">
+                          <span>Ticker</span>
+                          <span class="font-mono text-[10px]">{{ txSortMode === 'symbol-asc' ? '▲' : (txSortMode === 'symbol-desc' ? '▼' : '⇅') }}</span>
+                        </button>
+                        <select v-model="txFilterSymbol"
+                                aria-label="Filter by ticker"
+                                class="w-24 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono normal-case text-slate-200 focus:outline-none focus:border-sky-500">
+                          <option value="ALL">All ({{ transactions.length }})</option>
+                          <option v-for="sym in allTxSymbols" :key="sym" :value="sym">{{ sym }}</option>
+                        </select>
+                      </div>
+                    </th>
+                    <th class="px-3 py-2.5 align-top">Type</th>
+                    <th class="px-3 py-2.5 align-top">
+                      <button type="button"
+                              @click="toggleTxDateSort"
+                              title="Sort by date ascending / descending"
+                              class="inline-flex items-center gap-1 uppercase tracking-wider font-semibold hover:text-white transition whitespace-nowrap"
+                              :class="txSortMode.startsWith('date-') ? 'text-sky-300' : 'text-slate-300'">
+                        <span>Buy Date</span>
+                        <span class="font-mono text-[10px]">{{ txSortMode === 'date-asc' ? '▲ Asc' : (txSortMode === 'date-desc' ? '▼ Desc' : '⇅') }}</span>
+                      </button>
+                    </th>
+                    <th class="px-3 py-2.5 align-top">Sale Date</th>
+                    <th class="px-3 py-2.5 text-right align-top">Shares</th>
+                    <th class="px-3 py-2.5 text-right align-top">FX (USD→SEK)</th>
+                    <th class="px-3 py-2.5 text-right align-top">Buy / Price</th>
+                    <th class="px-3 py-2.5 text-right align-top">Sale Price</th>
+                    <th class="px-3 py-2.5 text-right align-top">P&amp;L</th>
+                    <th class="px-3 py-2.5 align-top">Notes</th>
+                    <th class="px-3 py-2.5 text-right align-top"></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/80 bg-slate-900/50">
+                  <tr v-if="!filteredTransactions.length">
+                    <td colspan="11" class="px-3 py-6 text-center text-xs text-slate-400">
+                      No transactions match "{{ txFilterSymbol }}".
+                      <button type="button" @click="txFilterSymbol = 'ALL'" class="ml-1 text-sky-400 hover:text-sky-300 underline">Show All</button>
+                    </td>
+                  </tr>
                   <tr v-for="tx in filteredTransactions" :key="tx.id" class="hover:bg-slate-800/40">
                     <td class="px-3 py-2.5 font-mono font-bold text-white">{{ tx.symbol }}</td>
                     <td class="px-3 py-2.5">
@@ -2411,6 +2421,9 @@
         const toggleTxDateSort = () => {
           txSortMode.value = txSortMode.value === 'date-desc' ? 'date-asc' : 'date-desc';
         };
+        const toggleTxSymbolSort = () => {
+          txSortMode.value = txSortMode.value === 'symbol-asc' ? 'symbol-desc' : 'symbol-asc';
+        };
         const filteredTransactions = computed(() => {
           const list = txFilterSymbol.value === 'ALL'
             ? [...transactions.value]
@@ -3209,6 +3222,7 @@
           txFilterSymbol,
           txSortMode,
           toggleTxDateSort,
+          toggleTxSymbolSort,
           transactions,
           deletedTxHistory,
           isUndoingTx,
